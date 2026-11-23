@@ -1,9 +1,10 @@
 import { useEvent, useEventListener } from 'expo';
 import { useVideoPlayer, VideoView, type VideoPlayer, type VideoSource } from 'expo-video';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 
 import { usePlaybackCoordinator } from '@/components/playback-coordinator';
+import type { RefreshablePlayer } from '@/components/refreshable-player';
 import { ThemedText } from '@/components/themed-text';
 import { LIVE_STREAM_URL } from '@/constants/live-stream';
 import { NOTIFICATION_ARTIST } from '@/constants/notification';
@@ -35,9 +36,15 @@ function setMuted(player: VideoPlayer, muted: boolean) {
 // Durée maximale d'un chargement continu (`loading`) avant d'afficher l'erreur.
 const LOADING_TIMEOUT_MS = 15_000;
 
+type LivePlayerProps = {
+  // Permet à l'écran d'appeler `refresh` (tirer pour actualiser).
+  ref?: Ref<RefreshablePlayer>;
+};
+
 // Lecteur du direct : commandes natives et plein écran. Pas de lecture
-// automatique : le son ne démarre qu'à l'appui sur Lecture.
-export function LivePlayer() {
+// automatique : le son ne démarre qu'à l'appui sur Lecture (ou à une
+// actualisation pendant la lecture).
+export function LivePlayer({ ref }: LivePlayerProps) {
   const theme = useTheme();
   // Le son continue en arrière-plan (écran éteint, autre application) ; la vidéo
   // n'est plus affichée. Exige `supportsBackgroundPlayback` dans `app.json`.
@@ -59,8 +66,11 @@ export function LivePlayer() {
   // `pausedSinceStart` : une pause a eu lieu depuis le dernier démarrage.
   // `reloading` : relance en cours ; ses événements ne comptent ni comme une pause
   // ni comme un démarrage (pas de seconde mise en pause des autres lecteurs).
+  // `countReloadAsStart` : la relance en cours vient d'une actualisation ; son
+  // démarrage compte comme un démarrage (passage par le coordinateur).
   const pausedSinceStart = useRef(false);
   const reloading = useRef(false);
+  const countReloadAsStart = useRef(false);
 
   // Le son est coupé plutôt que mis en pause pendant la relance : la notification
   // d'expo-video n'existe que tant que la lecture est demandée ; une pause la
@@ -74,6 +84,7 @@ export function LivePlayer() {
     } catch (error) {
       console.info('Direct : échec de la relance au direct', error);
       reloading.current = false;
+      countReloadAsStart.current = false;
     } finally {
       setMuted(player, false);
     }
@@ -82,7 +93,15 @@ export function LivePlayer() {
   useEventListener(player, 'playingChange', ({ isPlaying }) => {
     if (reloading.current) {
       // Le premier démarrage après le remplacement marque la fin de la relance.
-      if (isPlaying) reloading.current = false;
+      // Après une actualisation, il passe par le coordinateur, comme un appui sur
+      // Lecture ; après une simple reprise, non (pas de seconde mise en pause).
+      if (isPlaying) {
+        reloading.current = false;
+        if (countReloadAsStart.current) {
+          countReloadAsStart.current = false;
+          notifyStarted();
+        }
+      }
       return;
     }
     if (!isPlaying) {
@@ -115,6 +134,7 @@ export function LivePlayer() {
       console.info('Direct : erreur du lecteur', error?.message);
       // Une relance en échec finit ici : voile d'erreur et « Réessayer ».
       reloading.current = false;
+      countReloadAsStart.current = false;
       setMuted(player, false);
     }
   });
@@ -141,6 +161,30 @@ export function LivePlayer() {
     await player.replaceAsync(LIVE_SOURCE);
     player.play();
   };
+
+  // Actualisation (tirer vers le bas) : la source est rechargée dans le même
+  // lecteur, jamais dans un nouveau (voir `RefreshablePlayer`). En lecture, la
+  // relance ramène au direct et reprend seule ; à l'arrêt, le lecteur se recharge
+  // et attend Lecture.
+  const refresh = () => {
+    const wasPlaying = player.playing;
+    setStalled(false);
+    setAttempt((n) => n + 1);
+    pausedSinceStart.current = false;
+    if (wasPlaying) {
+      countReloadAsStart.current = true;
+      void reloadLive();
+      return;
+    }
+    reloading.current = false;
+    countReloadAsStart.current = false;
+    setMuted(player, false);
+    player
+      .replaceAsync(LIVE_SOURCE)
+      .catch((error) => console.info('Direct : échec du rechargement', error));
+  };
+
+  useImperativeHandle(ref, () => ({ refresh }));
 
   const hasError = status === 'error' || stalled;
   const isLoading = !hasError && (status === 'idle' || status === 'loading');

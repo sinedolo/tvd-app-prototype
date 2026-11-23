@@ -3,11 +3,12 @@ import {
   useAudioPlayerStatus,
   type AudioPlayer as ExpoAudioPlayer,
 } from 'expo-audio';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { usePlaybackCoordinator } from '@/components/playback-coordinator';
 import { PlayerError } from '@/components/player-error';
+import type { RefreshablePlayer } from '@/components/refreshable-player';
 import { ThemedText } from '@/components/themed-text';
 import { NOTIFICATION_ARTIST } from '@/constants/notification';
 import { Spacing } from '@/constants/theme';
@@ -36,6 +37,8 @@ type AudioPlayerProps = {
   title: string;
   // Flux continu : pas de durée ni de déplacement, `currentTime` n'est pas utilisé.
   live?: boolean;
+  // Permet à l'écran d'appeler `refresh` (tirer pour actualiser).
+  ref?: Ref<RefreshablePlayer>;
 };
 
 // Secondes -> « m:ss » ou « h:mm:ss ».
@@ -50,7 +53,7 @@ function formatTime(totalSeconds: number): string {
 // Lecteur audio, qui continue en arrière-plan (mode audio réglé à la racine par le
 // coordinateur). `useAudioPlayer` libère le lecteur natif au démontage ;
 // « Réessayer » du parent passe par le remontage par clé.
-export function AudioPlayer({ source, title, live = false }: AudioPlayerProps) {
+export function AudioPlayer({ source, title, live = false, ref }: AudioPlayerProps) {
   const theme = useTheme();
   const player = useAudioPlayer(source);
   const status = useAudioPlayerStatus(player);
@@ -85,10 +88,13 @@ export function AudioPlayer({ source, title, live = false }: AudioPlayerProps) {
   //   une pause ni comme un démarrage (pas de seconde mise en pause des autres).
   // - `sawUnload` : la nouvelle source a commencé à charger (`isLoaded` à false).
   // - `reloadTimer` : sécurité, si la relance n'est jamais confirmée.
+  // - `countReloadAsStart` : la relance vient d'une actualisation ; sa
+  //   confirmation compte comme un démarrage (passage par le coordinateur).
   const pausedSinceStart = useRef(false);
   const reloading = useRef(false);
   const sawUnload = useRef(false);
   const reloadTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const countReloadAsStart = useRef(false);
 
   // Fin de relance (confirmée, en erreur ou abandonnée) : son rétabli.
   const endReload = useCallback(() => {
@@ -98,8 +104,24 @@ export function AudioPlayer({ source, title, live = false }: AudioPlayerProps) {
     }
     reloading.current = false;
     sawUnload.current = false;
+    countReloadAsStart.current = false;
     setMuted(player, false);
   }, [player]);
+
+  // Relance au direct : nouvelle source dans le même lecteur, puis lecture.
+  // Ses changements d'état sont ignorés jusqu'à la confirmation.
+  const startLiveReload = useCallback(() => {
+    reloading.current = true;
+    sawUnload.current = false;
+    reloadTimer.current = setTimeout(() => {
+      reloadTimer.current = null;
+      if (!reloading.current) return;
+      console.info(`Audio « ${title} » : relance non confirmée, son rétabli`);
+      endReload();
+    }, RELOAD_CONFIRM_TIMEOUT_MS);
+    player.replace(source);
+    player.play();
+  }, [player, source, title, endReload]);
 
   // Au démontage, aucun minuteur ne doit survivre.
   useEffect(
@@ -132,28 +154,24 @@ export function AudioPlayer({ source, title, live = false }: AudioPlayerProps) {
     }
     if (!live || !pausedSinceStart.current) return;
     pausedSinceStart.current = false;
-    reloading.current = true;
-    sawUnload.current = false;
     console.info(`Audio « ${title} » : reprise après une pause, relance au direct`);
-    reloadTimer.current = setTimeout(() => {
-      reloadTimer.current = null;
-      if (!reloading.current) return;
-      console.info(`Audio « ${title} » : relance non confirmée, son rétabli`);
-      endReload();
-    }, RELOAD_CONFIRM_TIMEOUT_MS);
-    player.replace(source);
-    player.play();
-  }, [status.playing, status.error, notifyStarted, player, title, live, source, endReload]);
+    startLiveReload();
+  }, [status.playing, status.error, notifyStarted, player, title, live, startLiveReload]);
 
   // Relance confirmée : la nouvelle source a quitté puis retrouvé l'état chargé.
+  // Après une actualisation, la reprise passe par le coordinateur, comme un appui
+  // sur Lecture ; après une simple reprise, non (pas de seconde mise en pause).
   useEffect(() => {
     if (!reloading.current) return;
     if (!status.isLoaded) {
       sawUnload.current = true;
       return;
     }
-    if (sawUnload.current) endReload();
-  }, [status.isLoaded, endReload]);
+    if (!sawUnload.current) return;
+    const countAsStart = countReloadAsStart.current;
+    endReload();
+    if (countAsStart) notifyStarted();
+  }, [status.isLoaded, endReload, notifyStarted]);
 
   // Au démontage (tirer vers le bas, « Réessayer » du parent), la notification
   // d'un lecteur actif est libérée explicitement. `useAudioPlayer` ne libère le
@@ -241,6 +259,29 @@ export function AudioPlayer({ source, title, live = false }: AudioPlayerProps) {
     player.replace(source);
     player.play();
   };
+
+  // Actualisation (tirer vers le bas) : la source est rechargée dans le même
+  // lecteur, jamais dans un nouveau (voir `RefreshablePlayer`). Un flux continu
+  // en lecture repart au direct, par la relance ; à l'arrêt, le lecteur se
+  // recharge et attend Lecture.
+  const refresh = () => {
+    const wasPlaying = player.playing;
+    setStalled(false);
+    setSeeking(false);
+    setAttempt(0);
+    pausedSinceStart.current = false;
+    endReload();
+    if (live && wasPlaying) {
+      console.info(`Audio « ${title} » : actualisation, relance au direct`);
+      startLiveReload();
+      countReloadAsStart.current = true;
+      return;
+    }
+    player.replace(source);
+    if (wasPlaying) player.play();
+  };
+
+  useImperativeHandle(ref, () => ({ refresh }));
 
   let stateLabel = 'En pause';
   if (!status.isLoaded) stateLabel = 'Chargement…';
