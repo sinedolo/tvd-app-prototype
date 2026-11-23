@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 
 import { AudioPlayer } from '@/components/audio-player';
@@ -6,10 +7,19 @@ import { Spacing } from '@/constants/theme';
 import { useLatestPodcast } from '@/hooks/use-latest-podcast';
 import { formatDateFr } from '@/utils/format-date-fr';
 
+type LatestPodcastProps = {
+  // Appelé quand le chargement de l'épisode se termine (succès ou erreur).
+  onSettled?: () => void;
+};
+
 // Dernier podcast du site : chargement, erreur avec « Réessayer », ou titre et date
 // de l'épisode suivis du lecteur (ou d'un message si aucun MP3 n'a été trouvé).
-export function LatestPodcast() {
+export function LatestPodcast({ onSettled }: LatestPodcastProps) {
   const { state, reload } = useLatestPodcast();
+
+  useEffect(() => {
+    if (state.status !== 'loading') onSettled?.();
+  }, [state.status, onSettled]);
 
   if (state.status === 'loading') {
     return (
