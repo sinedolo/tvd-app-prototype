@@ -78,7 +78,7 @@ export function AudioPlayer({ source, title, live = false, ref }: AudioPlayerPro
 
   // Démarrage détecté sur l'état du lecteur (bouton de l'application ou commandes
   // de l'écran verrouillé) : les autres lecteurs se mettent en pause et rendent la
-  // notification ; celui-ci la prend, avec le titre du bloc, le nom de la chaîne
+  // notification ; celui-ci la prend, avec le titre du lecteur, le nom de la chaîne
   // et sans image.
   const notifyStarted = usePlaybackCoordinator({
     pause: () => player.pause(),

@@ -12,7 +12,7 @@ import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
 // `contentType: 'hls'` indique au lecteur le format du flux. `metadata` : texte de
-// la notification, le titre du bloc de l'accueil et le nom de la chaîne (aucune
+// la notification, le titre du lecteur et le nom de la chaîne (aucune
 // image distante).
 const LIVE_SOURCE: VideoSource = {
   uri: LIVE_STREAM_URL,

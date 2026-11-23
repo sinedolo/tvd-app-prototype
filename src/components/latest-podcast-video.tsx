@@ -9,7 +9,7 @@ import { formatDateFr } from '@/utils/format-date-fr';
 
 // Dernière vidéo de la chaîne radio : chargement, erreur avec « Réessayer », ou
 // lecteur (react-native-youtube-bridge) accompagné du titre et de la date.
-// Son propre appel du hook : états et flux indépendants du bloc « Dernière vidéo ».
+// Son propre appel du hook : états et flux indépendants de l'écran « Dernière vidéo ».
 export function LatestPodcastVideo() {
   const { state, reload } = useLatestVideo(YOUTUBE_RADIO_CHANNEL_ID);
 
