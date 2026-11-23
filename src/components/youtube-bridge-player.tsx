@@ -1,4 +1,5 @@
 import Constants from 'expo-constants';
+import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import {
@@ -63,6 +64,28 @@ function BridgePlayerInner({ videoId, appUrl, onRetry }: InnerProps) {
   // (utilisé comme `baseUrl` du HTML en mode inline).
   const player = useYouTubePlayer(videoId, { playsinline: true, controls: true, origin: appUrl });
   const notifyStarted = usePlaybackCoordinator({ pause: () => player.pause() });
+
+  // Règles de YouTube : pas de lecture masquée. Les écrans d'onglets restent
+  // montés quand on les quitte : la vidéo est donc mise en pause dès que son
+  // écran perd le focus (la fonction renvoyée par `useFocusEffect` s'exécute à ce
+  // moment-là). Aucune reprise au retour. Sur Android, le détachement des écrans
+  // inactifs semble déjà la mettre en pause (constaté, non garanti) : cette pause
+  // explicite est la garantie.
+  useFocusEffect(
+    useCallback(
+      () => () => {
+        const onError = (error: unknown) =>
+          console.info('Lecteur YouTube Bridge : échec de la pause hors écran', error);
+        try {
+          // `pause` peut être synchrone ou renvoyer une promesse.
+          Promise.resolve(player.pause()).catch(onError);
+        } catch (error) {
+          onError(error);
+        }
+      },
+      [player],
+    ),
+  );
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   // Minuteur de la mise en mémoire tampon (BUFFERING) en cours, s'il y en a un.
   const bufferingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
