@@ -3,11 +3,12 @@ import {
   useAudioPlayerStatus,
   type AudioPlayer as ExpoAudioPlayer,
 } from 'expo-audio';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { usePlaybackCoordinator } from '@/components/playback-coordinator';
 import { PlayerError } from '@/components/player-error';
+import type { RefreshablePlayer } from '@/components/refreshable-player';
 import { ThemedText } from '@/components/themed-text';
 import { NOTIFICATION_ARTIST } from '@/constants/notification';
 import { Spacing } from '@/constants/theme';
@@ -36,6 +37,8 @@ type AudioPlayerProps = {
   title: string;
   // Flux continu : pas de durée ni de déplacement, `currentTime` n'est pas utilisé.
   live?: boolean;
+  // Permet à l'écran d'appeler `refresh` (tirer pour actualiser).
+  ref?: Ref<RefreshablePlayer>;
 };
 
 // Secondes -> « m:ss » ou « h:mm:ss ».
@@ -50,9 +53,16 @@ function formatTime(totalSeconds: number): string {
 // Lecteur audio, qui continue en arrière-plan (mode audio réglé à la racine par le
 // coordinateur). `useAudioPlayer` libère le lecteur natif au démontage ;
 // « Réessayer » du parent passe par le remontage par clé.
-export function AudioPlayer({ source, title, live = false }: AudioPlayerProps) {
+export function AudioPlayer({ source, title, live = false, ref }: AudioPlayerProps) {
   const theme = useTheme();
-  const player = useAudioPlayer(source);
+  // Source figée à la création : `useAudioPlayer` recrée le lecteur (donc le
+  // libère) quand sa source change, et un lecteur libéré peut laisser sa
+  // notification (voir `RefreshablePlayer`). Une nouvelle source (`source`) n'est
+  // chargée, dans le même lecteur, que par `refresh`.
+  const [initialSource] = useState(source);
+  const player = useAudioPlayer(initialSource);
+  // Source actuellement chargée dans le lecteur.
+  const loadedSource = useRef(initialSource);
   const status = useAudioPlayerStatus(player);
 
   // Lecteur actuellement affiché sur l'écran verrouillé (et dans la notification).
@@ -68,7 +78,7 @@ export function AudioPlayer({ source, title, live = false }: AudioPlayerProps) {
 
   // Démarrage détecté sur l'état du lecteur (bouton de l'application ou commandes
   // de l'écran verrouillé) : les autres lecteurs se mettent en pause et rendent la
-  // notification ; celui-ci la prend, avec le titre du bloc, le nom de la chaîne
+  // notification ; celui-ci la prend, avec le titre du lecteur, le nom de la chaîne
   // et sans image.
   const notifyStarted = usePlaybackCoordinator({
     pause: () => player.pause(),
@@ -85,10 +95,13 @@ export function AudioPlayer({ source, title, live = false }: AudioPlayerProps) {
   //   une pause ni comme un démarrage (pas de seconde mise en pause des autres).
   // - `sawUnload` : la nouvelle source a commencé à charger (`isLoaded` à false).
   // - `reloadTimer` : sécurité, si la relance n'est jamais confirmée.
+  // - `countReloadAsStart` : la relance vient d'une actualisation ; sa
+  //   confirmation compte comme un démarrage (passage par le coordinateur).
   const pausedSinceStart = useRef(false);
   const reloading = useRef(false);
   const sawUnload = useRef(false);
   const reloadTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const countReloadAsStart = useRef(false);
 
   // Fin de relance (confirmée, en erreur ou abandonnée) : son rétabli.
   const endReload = useCallback(() => {
@@ -98,8 +111,24 @@ export function AudioPlayer({ source, title, live = false }: AudioPlayerProps) {
     }
     reloading.current = false;
     sawUnload.current = false;
+    countReloadAsStart.current = false;
     setMuted(player, false);
   }, [player]);
+
+  // Relance au direct : nouvelle source dans le même lecteur, puis lecture.
+  // Ses changements d'état sont ignorés jusqu'à la confirmation.
+  const startLiveReload = useCallback(() => {
+    reloading.current = true;
+    sawUnload.current = false;
+    reloadTimer.current = setTimeout(() => {
+      reloadTimer.current = null;
+      if (!reloading.current) return;
+      console.info(`Audio « ${title} » : relance non confirmée, son rétabli`);
+      endReload();
+    }, RELOAD_CONFIRM_TIMEOUT_MS);
+    player.replace(source);
+    player.play();
+  }, [player, source, title, endReload]);
 
   // Au démontage, aucun minuteur ne doit survivre.
   useEffect(
@@ -132,28 +161,24 @@ export function AudioPlayer({ source, title, live = false }: AudioPlayerProps) {
     }
     if (!live || !pausedSinceStart.current) return;
     pausedSinceStart.current = false;
-    reloading.current = true;
-    sawUnload.current = false;
     console.info(`Audio « ${title} » : reprise après une pause, relance au direct`);
-    reloadTimer.current = setTimeout(() => {
-      reloadTimer.current = null;
-      if (!reloading.current) return;
-      console.info(`Audio « ${title} » : relance non confirmée, son rétabli`);
-      endReload();
-    }, RELOAD_CONFIRM_TIMEOUT_MS);
-    player.replace(source);
-    player.play();
-  }, [status.playing, status.error, notifyStarted, player, title, live, source, endReload]);
+    startLiveReload();
+  }, [status.playing, status.error, notifyStarted, player, title, live, startLiveReload]);
 
   // Relance confirmée : la nouvelle source a quitté puis retrouvé l'état chargé.
+  // Après une actualisation, la reprise passe par le coordinateur, comme un appui
+  // sur Lecture ; après une simple reprise, non (pas de seconde mise en pause).
   useEffect(() => {
     if (!reloading.current) return;
     if (!status.isLoaded) {
       sawUnload.current = true;
       return;
     }
-    if (sawUnload.current) endReload();
-  }, [status.isLoaded, endReload]);
+    if (!sawUnload.current) return;
+    const countAsStart = countReloadAsStart.current;
+    endReload();
+    if (countAsStart) notifyStarted();
+  }, [status.isLoaded, endReload, notifyStarted]);
 
   // Au démontage (tirer vers le bas, « Réessayer » du parent), la notification
   // d'un lecteur actif est libérée explicitement. `useAudioPlayer` ne libère le
@@ -238,9 +263,54 @@ export function AudioPlayer({ source, title, live = false }: AudioPlayerProps) {
     setAttempt(0);
     pausedSinceStart.current = false;
     endReload();
+    loadedSource.current = source;
     player.replace(source);
     player.play();
   };
+
+  // Actualisation (tirer vers le bas), toujours dans le même lecteur, jamais dans
+  // un nouveau (voir `RefreshablePlayer`). Flux continu : en lecture, relance au
+  // direct ; à l'arrêt, rechargement, puis attente de Lecture. Fichier : retour
+  // au début (même épisode) ou nouvelle source (nouvel épisode) ; il continue
+  // s'il jouait, sinon il attend Lecture.
+  const refresh = () => {
+    const wasPlaying = player.playing;
+    console.info(
+      `Audio « ${title} » : actualisation (lecteur ${wasPlaying ? 'en lecture' : "à l'arrêt"}, état affiché ${status.playing ? 'lecture' : 'pause'})`,
+    );
+    setStalled(false);
+    setSeeking(false);
+    setAttempt(0);
+    pausedSinceStart.current = false;
+    endReload();
+    if (live) {
+      if (wasPlaying) {
+        startLiveReload();
+        countReloadAsStart.current = true;
+      } else {
+        player.replace(source);
+      }
+      return;
+    }
+    // Fichier, même épisode : retour au début sans recharger. Un `replace`
+    // retéléchargerait le fichier ; sur le Pixel, après un changement de réseau,
+    // le lecteur est resté à l'arrêt au début (23.11.2026). En lecture, il
+    // continue depuis le début ; à l'arrêt, il attend Lecture.
+    if (source === loadedSource.current) {
+      void seekTo(0);
+      return;
+    }
+    // Nouvel épisode : nouvelle source dans le même lecteur, et titre de la
+    // notification mis à jour.
+    loadedSource.current = source;
+    if (lockScreenActive.current) {
+      player.updateLockScreenMetadata({ title, artist: NOTIFICATION_ARTIST });
+    }
+    player.replace(source);
+    if (wasPlaying) player.play();
+  };
+
+  useImperativeHandle(ref, () => ({ refresh }));
 
   let stateLabel = 'En pause';
   if (!status.isLoaded) stateLabel = 'Chargement…';

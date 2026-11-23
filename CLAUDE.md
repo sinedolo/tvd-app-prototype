@@ -23,8 +23,15 @@ signaler l'écart plutôt que de choisir.
 
 - Expo SDK 58 (React Native 0.88, React 19.3), modèle `default`, TypeScript.
 - Expo Router, racine `src/app/` ; React Compiler activé.
-- Écran d'accueil unique dans une pile `Stack`, sans onglets (nettoyage du
-  10.11.2026).
+- Navigation par onglets JavaScript d'Expo Router (`Tabs`,
+  `src/app/_layout.tsx`), lot 9 du 23.11.2026 : pied de page à 3 entrées
+  (Accueil, TV, Radio) ; l'accueil est une grille de tuiles ; les écrans de
+  contenu (`video`, `podcast`, `article`) s'ouvrent depuis les tuiles, sans
+  entrée dans le pied de page. Règles dans « Navigation ».
+- Icônes : `expo-symbols` (`src/constants/icons.ts`). Sur Android, `SymbolView`
+  affiche une police Material Symbols chargée par `expo-font`, sans module
+  natif, donc sans nouveau build (code d'`expo-symbols` 58.0.5 lu,
+  documentation du SDK 58 consultée le 23.11.2026).
 - Cible web gardée « en sommeil » (décision du 10.11.2026), avec
   `web.output: "single"` dans `app.json`. Aucun travail, test ni dépendance
   propres au web sans demande (hors contrôle d'affichage ponctuel, sur
@@ -41,6 +48,39 @@ signaler l'écart plutôt que de choisir.
   paquet natif ajouté depuis exige un nouveau build.
 - Node : version fixée par `.nvmrc` (26), gestionnaire de paquets npm.
 - EAS (Expo Application Services) pour les builds dans le cloud.
+
+## Navigation
+
+- **Chaque route de `src/app/` a son `Tabs.Screen`** : depuis le SDK 58, un
+  écran non déclaré dans la mise en page n'apparaît pas dans la navigation
+  (guide de migration 57 → 58, consulté le 23.11.2026).
+- **Un écran sans entrée dans le pied de page** est un onglet dont le bouton
+  est masqué (`tabBarItemStyle: { display: 'none' }`), **jamais
+  `href: null`** : au SDK 58, `href: null` marque l'écran comme caché, et Expo
+  Router renvoie vers l'accueil toute navigation vers lui (code
+  d'`expo-router` 58.0.32 lu, constaté sur le Pixel le 23.11.2026). La
+  documentation « Hiding a tab » ne reflète pas encore ce comportement.
+- Supposé, non vérifié : un bouton masqué par `display: 'none'` pourrait
+  rester annoncé par TalkBack. À vérifier avant une diffusion plus large.
+- **Un écran qui joue du son est un onglet, jamais un écran empilé** : un
+  onglet visité reste monté ; un écran empilé est démonté au retour, ce qui
+  libérerait son lecteur.
+- **`activityEnabled={false}` sur `Tabs`** : React Activity exécute le
+  nettoyage des effets des écrans masqués (documentation « React Activity »,
+  SDK 58), ce qui libérerait les lecteurs. Valeur déjà par défaut, écrite pour
+  ne pas en dépendre.
+- Retour Android : `backBehavior="firstRoute"` (vers l'accueil, puis sortie de
+  l'application). Flèche de retour vers l'accueil (`BackToHomeButton`) dans
+  l'en-tête de tous les écrans sauf l'accueil.
+- Sur Android, les onglets quittés sont détachés de la fenêtre
+  (`detachInactiveScreens`, `true` par défaut, code lu) sans être démontés.
+  Établi (Pixel, 23.11.2026) : le son du direct, de la webradio et du podcast
+  continue. Constaté, sans garantie : une vidéo YouTube se met alors en pause
+  d'elle-même ; la pause explicite (« Lecture audio et vidéo ») reste la règle.
+- Tirer pour actualiser (`usePullToRefresh`) : sur TV, Radio, vidéo, podcast et
+  article, jamais sur l'accueil. `settleImmediately` pour les écrans sans
+  signal de fin de chargement (TV et Radio, dont les lecteurs affichent leur
+  propre chargement).
 
 ## Environnement : WSL et Windows
 
@@ -163,17 +203,30 @@ Fermer l'application (Expo Go ou development build) avant
   lecture » : événement d'état du lecteur, jamais seulement le bouton, pour que
   les commandes de la notification passent aussi. Aucune reprise automatique
   d'un lecteur mis en pause. Tout nouveau lecteur suit cette règle.
-- Pas de lecture automatique des contenus. Le direct attend l'appui sur
-  Lecture (le démarrage à l'entrée d'un onglet de direct sera décidé avec la
-  navigation).
+- **Un lecteur qui peut avoir une notification (direct, webradio, podcast)
+  n'est jamais recréé** : pas de `key` sur lui ni sur son parent, pas de
+  démontage, pas de changement de la source passée à `useAudioPlayer` (source
+  figée à la création). Raison : limite « notification orpheline » ci-dessous.
+  Pour actualiser, l'écran appelle `refresh()` (`RefreshablePlayer`, par une
+  `ref`), qui recharge la source dans le même lecteur : direct et webradio par
+  `replaceAsync` / `replace` ; podcast par retour au début (`seekTo(0)`) pour
+  le même épisode, `replace` pour un nouvel épisode. Les données du podcast
+  s'actualisent sans repasser par l'état de chargement ; en cas d'échec,
+  l'épisode affiché est gardé, et un nouvel épisode sans MP3 n'est pas affiché
+  avant le prochain démarrage.
+- Pas de lecture automatique : aucun lecteur ne démarre à l'ouverture d'un
+  écran ni à l'entrée d'un onglet. Seule exception : un lecteur actualisé
+  pendant sa lecture reprend (direct et webradio au direct, podcast depuis le
+  début), en passant par le coordinateur ou en continuant sa lecture.
 - Arrière-plan Android : plugins `expo-video` (`supportsBackgroundPlayback`) et
   `expo-audio` (`enableBackgroundPlayback`, `recordAudioAndroid: false`,
   `microphonePermission: false`) dans `app.json` ; mode audio réglé une fois à
   la racine (`setAudioModeAsync`) ; un seul lecteur actif sur l'écran
-  verrouillé ; titre du bloc et `NOTIFICATION_ARTIST`
+  verrouillé ; titre du lecteur et `NOTIFICATION_ARTIST`
   (`src/constants/notification.ts`) dans les notifications.
 - Les vidéos YouTube ne jouent pas en arrière-plan (règles de YouTube) : ne pas
-  contourner.
+  contourner. Une vidéo YouTube se met en pause dès que son écran perd le focus
+  (`useFocusEffect` dans `BridgePlayerInner`), sans reprise au retour.
 - Reprise d'un direct après une pause : relancer la source pour revenir au
   direct réel, son coupé pendant la relance, sans seconde notification de
   démarrage. `expo-video` et `expo-audio` n'offrent aucun retour au direct au
@@ -183,7 +236,34 @@ Fermer l'application (Expo Go ou development build) avant
   fonction hors du composant (le lint l'impose).
 - Limites connues, à ne pas « corriger » sans décision : boutons de la
   notification du direct TV (début, fin, ±10 s) imposés par `expo-video` ;
-  notification d'un lecteur audio démonté qui reste 30 s à 1 min.
+  et les suivantes.
+- **Notification orpheline d'un lecteur libéré** (`expo-video` 58.0.14,
+  `expo-audio` 58.0.12), d'après des relevés `dumpsys` sur le Pixel le
+  23.11.2026 :
+  - établi : `expo-video` garde la notification d'un lecteur libéré, au premier
+    plan et impossible à balayer (`NO_CLEAR`, `FOREGROUND_SERVICE`), jusqu'à la
+    fermeture de l'application, alors que sa session média est libérée ;
+  - établi : `expo-audio` retire la notification d'un lecteur libéré en
+    lecture ; le lecteur recréé ouvre une session de base sans métadonnées,
+    sans carte visible ;
+  - supposé : le sous-titre « null » de la notification orpheline viendrait de
+    sa session libérée ;
+  - supposé : `expo-audio` ne retirerait pas la notification d'un lecteur
+    libéré en pause (`clearSessionInternal` n'appelle pas `hideNotification` :
+    code lu, non relevé) ;
+  - supposé : Android ignorerait `NotificationManager.cancel` pour la
+    notification d'un service resté au premier plan (à vérifier sur
+    developer.android.com avant de l'écrire comme un fait) ;
+  - correction exigeant un correctif natif. Ticket voisin : expo/expo#48068
+    (nettoyage des notifications d'`expo-video`), fermé le 19.11.2026, sans
+    version corrigée indiquée. À revoir à la mise à jour du SDK.
+- Nouvel épisode du podcast : ce chemin passe encore par `replace`, qui
+  retélécharge le fichier. Échec observé une fois (23.11.2026, après un
+  changement de réseau) : pas de reprise, notification vide. Cause supposée :
+  réseau instable, non démontrée.
+- Rechargement par Metro (touche `r`) ou Fast Refresh d'un fichier de lecteur :
+  les lecteurs sont recréés et une notification orpheline `expo-video` peut
+  apparaître. Développement seulement ; fermer l'application pour la retirer.
 
 ## Règles dures
 
@@ -246,6 +326,17 @@ Le formatage se corrige par `npm run format`, jamais à la main.
 Journaliser par `console.info`, jamais par `console.warn` : dans Expo Go et un
 development build, `console.warn` affiche une alerte LogBox par-dessus l'écran.
 Les messages de `console.info` s'affichent dans le terminal de Metro.
+
+Hors réseau : en mode avion, un appareil relié en Wi-Fi n'envoie plus ses
+`console.info` à Metro. Pour lire les journaux, tester en USB (repli du tableau
+« Relier un appareil à Metro »).
+
+Diagnostic des notifications : Pixel relié en USB, dans WSL,
+`adb -s 23021FDEE003DX shell dumpsys notification` (sans `--noredact`) et
+`adb -s 23021FDEE003DX shell dumpsys media_session`. Filtrer les sorties sur
+`io.github.sinedolo.tvdappprototype` **avant tout affichage** et ne garder que
+les identifiants, canaux et états : jamais la sortie complète, qui contient les
+notifications personnelles du développeur.
 
 Si une commande propose d'installer ou de modifier une configuration, s'arrêter
 et demander. Pour un changement visible à l'écran, décrire le contrôle manuel à
