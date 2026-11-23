@@ -55,7 +55,14 @@ function formatTime(totalSeconds: number): string {
 // « Réessayer » du parent passe par le remontage par clé.
 export function AudioPlayer({ source, title, live = false, ref }: AudioPlayerProps) {
   const theme = useTheme();
-  const player = useAudioPlayer(source);
+  // Source figée à la création : `useAudioPlayer` recrée le lecteur (donc le
+  // libère) quand sa source change, et un lecteur libéré peut laisser sa
+  // notification (voir `RefreshablePlayer`). Une nouvelle source (`source`) n'est
+  // chargée, dans le même lecteur, que par `refresh`.
+  const [initialSource] = useState(source);
+  const player = useAudioPlayer(initialSource);
+  // Source actuellement chargée dans le lecteur.
+  const loadedSource = useRef(initialSource);
   const status = useAudioPlayerStatus(player);
 
   // Lecteur actuellement affiché sur l'écran verrouillé (et dans la notification).
@@ -256,26 +263,48 @@ export function AudioPlayer({ source, title, live = false, ref }: AudioPlayerPro
     setAttempt(0);
     pausedSinceStart.current = false;
     endReload();
+    loadedSource.current = source;
     player.replace(source);
     player.play();
   };
 
-  // Actualisation (tirer vers le bas) : la source est rechargée dans le même
-  // lecteur, jamais dans un nouveau (voir `RefreshablePlayer`). Un flux continu
-  // en lecture repart au direct, par la relance ; à l'arrêt, le lecteur se
-  // recharge et attend Lecture.
+  // Actualisation (tirer vers le bas), toujours dans le même lecteur, jamais dans
+  // un nouveau (voir `RefreshablePlayer`). Flux continu : en lecture, relance au
+  // direct ; à l'arrêt, rechargement, puis attente de Lecture. Fichier : retour
+  // au début (même épisode) ou nouvelle source (nouvel épisode) ; il continue
+  // s'il jouait, sinon il attend Lecture.
   const refresh = () => {
     const wasPlaying = player.playing;
+    console.info(
+      `Audio « ${title} » : actualisation (lecteur ${wasPlaying ? 'en lecture' : "à l'arrêt"}, état affiché ${status.playing ? 'lecture' : 'pause'})`,
+    );
     setStalled(false);
     setSeeking(false);
     setAttempt(0);
     pausedSinceStart.current = false;
     endReload();
-    if (live && wasPlaying) {
-      console.info(`Audio « ${title} » : actualisation, relance au direct`);
-      startLiveReload();
-      countReloadAsStart.current = true;
+    if (live) {
+      if (wasPlaying) {
+        startLiveReload();
+        countReloadAsStart.current = true;
+      } else {
+        player.replace(source);
+      }
       return;
+    }
+    // Fichier, même épisode : retour au début sans recharger. Un `replace`
+    // retéléchargerait le fichier ; sur le Pixel, après un changement de réseau,
+    // le lecteur est resté à l'arrêt au début (23.11.2026). En lecture, il
+    // continue depuis le début ; à l'arrêt, il attend Lecture.
+    if (source === loadedSource.current) {
+      void seekTo(0);
+      return;
+    }
+    // Nouvel épisode : nouvelle source dans le même lecteur, et titre de la
+    // notification mis à jour.
+    loadedSource.current = source;
+    if (lockScreenActive.current) {
+      player.updateLockScreenMetadata({ title, artist: NOTIFICATION_ARTIST });
     }
     player.replace(source);
     if (wasPlaying) player.play();

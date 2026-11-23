@@ -9,8 +9,10 @@ import { Spacing } from '@/constants/theme';
 import { usePullToRefresh } from '@/hooks/use-pull-to-refresh';
 
 // Écran « Dernier podcast » (onglet masqué, ouvert depuis l'accueil) : le MP3 du
-// site, puis la vidéo YouTube de la chaîne radio. Actualiser remonte aussi le
-// lecteur MP3, donc arrête son son : c'est un geste volontaire.
+// site, puis la vidéo YouTube de la chaîne radio. Actualiser recharge l'épisode
+// sans démonter le lecteur du MP3 (`refreshKey`, pas de `key`) : s'il jouait, il
+// reprend au début de l'épisode ; sinon, il attend Lecture. La vidéo YouTube, sans
+// notification, est remontée et reste en attente.
 export default function PodcastScreen() {
   const { refreshKey, refreshing, onRefresh, onSettled } = usePullToRefresh();
   return (
@@ -19,7 +21,7 @@ export default function PodcastScreen() {
         contentContainerStyle={screenStyles.content}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
       >
-        <LatestPodcast key={`podcast-${refreshKey}`} onSettled={onSettled} />
+        <LatestPodcast refreshKey={refreshKey} onSettled={onSettled} />
         <ThemedText type="subtitle" style={styles.title}>
           En vidéo
         </ThemedText>
