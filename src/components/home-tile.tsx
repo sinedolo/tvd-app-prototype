@@ -3,8 +3,7 @@ import { SymbolView, type SymbolViewProps } from 'expo-symbols';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
-import { Spacing } from '@/constants/theme';
-import { useTheme } from '@/hooks/use-theme';
+import { Colors, Pressed, Spacing } from '@/constants/theme';
 
 type HomeTileProps = {
   href: Href;
@@ -18,7 +17,6 @@ type HomeTileProps = {
 // Tuile de l'accueil : icône, libellé et sous-titre, qui ouvre un écran.
 // `Link asChild` transmet la navigation au `Pressable`, qui gère l'appui.
 export function HomeTile({ href, icon, title, subtitle, wide = false }: HomeTileProps) {
-  const theme = useTheme();
   return (
     <Link href={href} asChild>
       <Pressable
@@ -26,10 +24,11 @@ export function HomeTile({ href, icon, title, subtitle, wide = false }: HomeTile
         style={({ pressed }) => [
           styles.tile,
           wide && styles.wide,
-          { backgroundColor: pressed ? theme.backgroundSelected : theme.backgroundElement },
+          { backgroundColor: Colors.surface },
+          pressed && Pressed,
         ]}
       >
-        <SymbolView name={icon} tintColor={theme.text} size={32} />
+        <SymbolView name={icon} tintColor={Colors.text} size={32} />
         <View style={styles.text}>
           <ThemedText type="smallBold">{title}</ThemedText>
           <ThemedText type="small" themeColor="textSecondary">

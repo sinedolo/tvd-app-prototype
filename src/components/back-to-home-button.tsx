@@ -3,7 +3,7 @@ import { SymbolView } from 'expo-symbols';
 import { Pressable, StyleSheet, type ColorValue } from 'react-native';
 
 import { Icons } from '@/constants/icons';
-import { Spacing } from '@/constants/theme';
+import { Pressed, Spacing } from '@/constants/theme';
 
 type BackToHomeButtonProps = {
   // Couleur fournie par l'en-tête des onglets (`headerLeft`).
@@ -20,7 +20,7 @@ export function BackToHomeButton({ tintColor }: BackToHomeButtonProps) {
       accessibilityLabel="Retour à l'accueil"
       hitSlop={Spacing.two}
       onPress={() => router.navigate('/')}
-      style={styles.button}
+      style={({ pressed }) => [styles.button, pressed && Pressed]}
     >
       <SymbolView name={Icons.back} tintColor={tintColor} size={24} />
     </Pressable>

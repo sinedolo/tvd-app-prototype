@@ -8,8 +8,7 @@ import type { RefreshablePlayer } from '@/components/refreshable-player';
 import { ThemedText } from '@/components/themed-text';
 import { LIVE_STREAM_URL } from '@/constants/live-stream';
 import { NOTIFICATION_ARTIST } from '@/constants/notification';
-import { Spacing } from '@/constants/theme';
-import { useTheme } from '@/hooks/use-theme';
+import { Colors, Spacing } from '@/constants/theme';
 
 // `contentType: 'hls'` indique au lecteur le format du flux. `metadata` : texte de
 // la notification, le titre du lecteur et le nom de la chaîne (aucune
@@ -45,7 +44,6 @@ type LivePlayerProps = {
 // automatique : le son ne démarre qu'à l'appui sur Lecture (ou à une
 // actualisation pendant la lecture).
 export function LivePlayer({ ref }: LivePlayerProps) {
-  const theme = useTheme();
   // Le son continue en arrière-plan (écran éteint, autre application) ; la vidéo
   // n'est plus affichée. Exige `supportsBackgroundPlayback` dans `app.json`.
   const player = useVideoPlayer(LIVE_SOURCE, (p) => {
@@ -207,11 +205,7 @@ export function LivePlayer({ ref }: LivePlayerProps) {
       {hasError && (
         <View style={styles.overlay}>
           <ThemedText style={styles.overlayText}>Impossible de lire le direct.</ThemedText>
-          <Pressable
-            accessibilityRole="button"
-            onPress={retry}
-            style={[styles.button, { backgroundColor: theme.backgroundElement }]}
-          >
+          <Pressable accessibilityRole="button" onPress={retry} style={styles.button}>
             <ThemedText type="smallBold">Réessayer</ThemedText>
           </Pressable>
         </View>
@@ -242,6 +236,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   button: {
+    backgroundColor: Colors.surface,
     paddingHorizontal: Spacing.three,
     paddingVertical: Spacing.two,
     borderRadius: Spacing.two,

@@ -1,16 +1,14 @@
 import { View, type ViewProps } from 'react-native';
 
-import { ThemeColor } from '@/constants/theme';
-import { useTheme } from '@/hooks/use-theme';
+import { Colors, type ColorRole } from '@/constants/theme';
 
 export type ThemedViewProps = ViewProps & {
-  lightColor?: string;
-  darkColor?: string;
-  type?: ThemeColor;
+  type?: ColorRole;
 };
 
-export function ThemedView({ style, lightColor, darkColor, type, ...otherProps }: ThemedViewProps) {
-  const theme = useTheme();
-
-  return <View style={[{ backgroundColor: theme[type ?? 'background'] }, style]} {...otherProps} />;
+// Vue au fond de la palette (`src/constants/theme.ts`), fond de page par défaut.
+export function ThemedView({ style, type, ...otherProps }: ThemedViewProps) {
+  return (
+    <View style={[{ backgroundColor: Colors[type ?? 'background'] }, style]} {...otherProps} />
+  );
 }

@@ -14,4 +14,7 @@ export const Icons = {
   podcast: { ios: 'mic', android: 'podcasts', web: 'podcasts' },
   article: { ios: 'newspaper', android: 'article', web: 'article' },
   back: { ios: 'chevron.left', android: 'arrow_back', web: 'arrow_back' },
+  forward: { ios: 'arrow.right', android: 'arrow_forward', web: 'arrow_forward' },
+  browser: { ios: 'safari', android: 'open_in_browser', web: 'open_in_browser' },
+  pdf: { ios: 'doc.richtext', android: 'picture_as_pdf', web: 'picture_as_pdf' },
 } as const satisfies Record<string, IconName>;
