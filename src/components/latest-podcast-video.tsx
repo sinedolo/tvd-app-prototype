@@ -1,5 +1,6 @@
-import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
+import { ContentError, ContentLoading } from '@/components/content-state';
 import { ThemedText } from '@/components/themed-text';
 import { YoutubeBridgePlayer } from '@/components/youtube-bridge-player';
 import { Spacing } from '@/constants/theme';
@@ -14,22 +15,11 @@ export function LatestPodcastVideo() {
   const { state, reload } = useLatestVideo(YOUTUBE_RADIO_CHANNEL_ID);
 
   if (state.status === 'loading') {
-    return (
-      <View style={styles.center}>
-        <ActivityIndicator />
-      </View>
-    );
+    return <ContentLoading />;
   }
 
   if (state.status === 'error') {
-    return (
-      <View style={styles.center}>
-        <ThemedText style={styles.centerText}>{state.message}</ThemedText>
-        <Pressable accessibilityRole="button" onPress={reload} style={styles.button}>
-          <ThemedText type="linkPrimary">Réessayer</ThemedText>
-        </Pressable>
-      </View>
-    );
+    return <ContentError message={state.message} onRetry={reload} />;
   }
 
   const { video } = state;
@@ -45,17 +35,6 @@ export function LatestPodcastVideo() {
 }
 
 const styles = StyleSheet.create({
-  center: {
-    alignItems: 'center',
-    padding: Spacing.three,
-    gap: Spacing.two,
-  },
-  centerText: {
-    textAlign: 'center',
-  },
-  button: {
-    padding: Spacing.two,
-  },
   info: {
     padding: Spacing.three,
     gap: Spacing.one,

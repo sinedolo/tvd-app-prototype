@@ -1,7 +1,8 @@
 import { useEffect, useRef } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { AudioPlayer } from '@/components/audio-player';
+import { ContentError, ContentLoading } from '@/components/content-state';
 import type { RefreshablePlayer } from '@/components/refreshable-player';
 import { ThemedText } from '@/components/themed-text';
 import { Spacing } from '@/constants/theme';
@@ -41,22 +42,11 @@ export function LatestPodcast({ onSettled, refreshKey = 0 }: LatestPodcastProps)
   }, [refreshResult, onSettled]);
 
   if (state.status === 'loading') {
-    return (
-      <View style={styles.center}>
-        <ActivityIndicator />
-      </View>
-    );
+    return <ContentLoading />;
   }
 
   if (state.status === 'error') {
-    return (
-      <View style={styles.center}>
-        <ThemedText style={styles.centerText}>{state.message}</ThemedText>
-        <Pressable accessibilityRole="button" onPress={reload} style={styles.button}>
-          <ThemedText type="linkPrimary">Réessayer</ThemedText>
-        </Pressable>
-      </View>
-    );
+    return <ContentError message={state.message} onRetry={reload} />;
   }
 
   const { episode, audioUrl } = state;
@@ -87,14 +77,6 @@ export function LatestPodcast({ onSettled, refreshKey = 0 }: LatestPodcastProps)
 }
 
 const styles = StyleSheet.create({
-  center: {
-    alignItems: 'center',
-    padding: Spacing.three,
-    gap: Spacing.two,
-  },
-  centerText: {
-    textAlign: 'center',
-  },
   dateOnly: {
     paddingHorizontal: Spacing.three,
     paddingBottom: Spacing.one,
@@ -102,8 +84,5 @@ const styles = StyleSheet.create({
   info: {
     padding: Spacing.three,
     gap: Spacing.one,
-  },
-  button: {
-    padding: Spacing.two,
   },
 });

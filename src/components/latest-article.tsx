@@ -1,7 +1,8 @@
 import * as WebBrowser from 'expo-web-browser';
 import { useEffect } from 'react';
-import { ActivityIndicator, Image, Linking, Pressable, StyleSheet, View } from 'react-native';
+import { Image, Linking, Pressable, StyleSheet, View } from 'react-native';
 
+import { ContentError, ContentLoading } from '@/components/content-state';
 import { ThemedText } from '@/components/themed-text';
 import { Spacing } from '@/constants/theme';
 import { useLatestArticle } from '@/hooks/use-latest-article';
@@ -57,22 +58,11 @@ export function LatestArticle({ onSettled }: LatestArticleProps) {
   }, [state.status, onSettled]);
 
   if (state.status === 'loading') {
-    return (
-      <View style={styles.center}>
-        <ActivityIndicator />
-      </View>
-    );
+    return <ContentLoading />;
   }
 
   if (state.status === 'error') {
-    return (
-      <View style={styles.center}>
-        <ThemedText style={styles.centerText}>{state.message}</ThemedText>
-        <Pressable accessibilityRole="button" onPress={reload} style={styles.button}>
-          <ThemedText type="linkPrimary">Réessayer</ThemedText>
-        </Pressable>
-      </View>
-    );
+    return <ContentError message={state.message} onRetry={reload} />;
   }
 
   const { article, pdfUrl } = state;
@@ -123,14 +113,6 @@ export function LatestArticle({ onSettled }: LatestArticleProps) {
 }
 
 const styles = StyleSheet.create({
-  center: {
-    alignItems: 'center',
-    padding: Spacing.three,
-    gap: Spacing.two,
-  },
-  centerText: {
-    textAlign: 'center',
-  },
   image: {
     width: '100%',
   },
