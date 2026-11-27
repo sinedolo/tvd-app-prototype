@@ -1,21 +1,25 @@
 import { useEffect } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { View } from 'react-native';
 
 import { ContentError, ContentLoading } from '@/components/content-state';
-import { ThemedText } from '@/components/themed-text';
+import { HeroCard } from '@/components/hero-card';
 import { YoutubeBridgePlayer } from '@/components/youtube-bridge-player';
-import { Spacing } from '@/constants/theme';
+import { screenStyles } from '@/constants/screen-styles';
 import { YOUTUBE_CHANNEL_ID } from '@/constants/youtube-feed';
 import { useLatestVideo } from '@/hooks/use-latest-video';
 import { formatDateFr } from '@/utils/format-date-fr';
 
-// Dernière vidéo de la chaîne : chargement, erreur avec « Réessayer », ou lecteur
-// (react-native-youtube-bridge) accompagné du titre et de la date.
+const HERO_TITLE = 'LA DERNIÈRE VIDÉO PUBLIÉE';
+
 type LatestVideoProps = {
   // Appelé quand le chargement du flux se termine (succès ou erreur).
   onSettled?: () => void;
 };
 
+// Dernière vidéo de la chaîne : héro, puis chargement, erreur avec « Réessayer »,
+// ou lecteur (react-native-youtube-bridge) dans son cadre. Une fois la vidéo
+// chargée, le héro porte son titre et sa date. Le fragment rend deux blocs de
+// l'écran, répartis sur la hauteur avec les autres.
 export function LatestVideo({ onSettled }: LatestVideoProps) {
   const { state, reload } = useLatestVideo(YOUTUBE_CHANNEL_ID);
 
@@ -24,28 +28,33 @@ export function LatestVideo({ onSettled }: LatestVideoProps) {
   }, [state.status, onSettled]);
 
   if (state.status === 'loading') {
-    return <ContentLoading />;
+    return (
+      <>
+        <HeroCard title={HERO_TITLE} />
+        <ContentLoading />
+      </>
+    );
   }
 
   if (state.status === 'error') {
-    return <ContentError message={state.message} onRetry={reload} />;
+    return (
+      <>
+        <HeroCard title={HERO_TITLE} />
+        <ContentError message={state.message} onRetry={reload} />
+      </>
+    );
   }
 
   const { video } = state;
   return (
-    <View>
-      <YoutubeBridgePlayer videoId={video.id} />
-      <View style={styles.info}>
-        <ThemedText type="smallBold">{video.title}</ThemedText>
-        <ThemedText type="small">{formatDateFr(new Date(video.publishedAt))}</ThemedText>
+    <>
+      <HeroCard
+        title={HERO_TITLE}
+        lines={[video.title, formatDateFr(new Date(video.publishedAt))]}
+      />
+      <View style={screenStyles.playerFrame}>
+        <YoutubeBridgePlayer videoId={video.id} />
       </View>
-    </View>
+    </>
   );
 }
-
-const styles = StyleSheet.create({
-  info: {
-    padding: Spacing.three,
-    gap: Spacing.one,
-  },
-});
