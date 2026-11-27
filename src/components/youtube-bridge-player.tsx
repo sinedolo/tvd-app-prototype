@@ -140,6 +140,15 @@ const styles = StyleSheet.create({
   container: {
     width: '100%',
     aspectRatio: 16 / 9,
+    // Exigence de YouTube : « Embedded players must have a viewport that is at
+    // least 200px by 200px » (page « YouTube Player API Reference for iframe
+    // Embeds », developers.google.com/youtube/iframe_api_reference, consultée le
+    // 26.11.2026). En 16:9, il faut 356 dp de large pour atteindre 200 de haut :
+    // sur un écran plus étroit (taille d'affichage agrandie, lecteur dans une
+    // carte), la hauteur reste à 200 et le cadre devient plus haut que 16:9 ; le
+    // lecteur garde alors l'image en 16:9, avec des bandes noires en haut et en
+    // bas (supposé, à vérifier sur l'appareil).
+    minHeight: 200,
     backgroundColor: '#000000',
   },
   message: {

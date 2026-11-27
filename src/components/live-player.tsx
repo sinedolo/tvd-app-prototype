@@ -8,7 +8,7 @@ import type { RefreshablePlayer } from '@/components/refreshable-player';
 import { ThemedText } from '@/components/themed-text';
 import { LIVE_STREAM_URL } from '@/constants/live-stream';
 import { NOTIFICATION_ARTIST } from '@/constants/notification';
-import { Colors, Spacing } from '@/constants/theme';
+import { Palette, Pressed, Radius, Spacing } from '@/constants/theme';
 
 // `contentType: 'hls'` indique au lecteur le format du flux. `metadata` : texte de
 // la notification, le titre du lecteur et le nom de la chaîne (aucune
@@ -198,15 +198,21 @@ export function LivePlayer({ ref }: LivePlayerProps) {
       />
       {isLoading && (
         <View style={styles.overlay} pointerEvents="none">
-          <ActivityIndicator color="#ffffff" />
+          <ActivityIndicator color={Palette.white} />
           <ThemedText style={styles.overlayText}>Chargement du direct…</ThemedText>
         </View>
       )}
       {hasError && (
         <View style={styles.overlay}>
           <ThemedText style={styles.overlayText}>Impossible de lire le direct.</ThemedText>
-          <Pressable accessibilityRole="button" onPress={retry} style={styles.button}>
-            <ThemedText type="smallBold">Réessayer</ThemedText>
+          <Pressable
+            accessibilityRole="button"
+            onPress={retry}
+            style={({ pressed }) => [styles.button, pressed && Pressed]}
+          >
+            <ThemedText type="smallBold" style={styles.overlayText}>
+              Réessayer
+            </ThemedText>
           </Pressable>
         </View>
       )}
@@ -218,7 +224,7 @@ const styles = StyleSheet.create({
   container: {
     width: '100%',
     aspectRatio: 16 / 9,
-    backgroundColor: '#000000',
+    backgroundColor: Palette.black,
   },
   video: {
     flex: 1,
@@ -232,13 +238,15 @@ const styles = StyleSheet.create({
   },
   // Le fond de la superposition est toujours sombre : texte blanc dans les deux thèmes.
   overlayText: {
-    color: '#ffffff',
+    color: Palette.white,
     textAlign: 'center',
   },
+  // Pilule à bordure blanche, comme « Réessayer » de `PlayerError`.
   button: {
-    backgroundColor: Colors.surface,
-    paddingHorizontal: Spacing.three,
+    paddingHorizontal: Spacing.four,
     paddingVertical: Spacing.two,
-    borderRadius: Spacing.two,
+    borderWidth: 1,
+    borderColor: Palette.white,
+    borderRadius: Radius.pill,
   },
 });
