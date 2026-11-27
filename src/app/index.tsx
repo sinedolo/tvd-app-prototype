@@ -4,6 +4,7 @@ import { HeroCard } from '@/components/hero-card';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Tile } from '@/components/tile';
+import { BRAND_TAGLINE } from '@/constants/brand';
 import { Icons } from '@/constants/icons';
 import { screenStyles } from '@/constants/screen-styles';
 import { Spacing } from '@/constants/theme';
@@ -26,7 +27,7 @@ export default function HomeScreen() {
         <HeroCard
           variant="display"
           title="L’esprit d’ouverture et de découverte"
-          lines={['Des histoires d’ici et d’ailleurs, à voir et à écouter.']}
+          lines={[BRAND_TAGLINE]}
         />
         <View style={styles.grid}>
           <Tile href="/tv" icon={Icons.tv} title="TV" subtitle="Direct TV" />
