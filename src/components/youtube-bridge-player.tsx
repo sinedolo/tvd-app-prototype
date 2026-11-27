@@ -1,7 +1,7 @@
 import Constants from 'expo-constants';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 import {
   PlayerState,
   YoutubeView,
@@ -18,6 +18,22 @@ import { Spacing } from '@/constants/theme';
 // Une mise en mémoire tampon normale dure quelques secondes ; 15 s laisse de la
 // marge aux réseaux faibles sans laisser un chargement sans fin. À ajuster après essais.
 const BUFFERING_TIMEOUT_MS = 15_000;
+
+// Exigence de YouTube : « Embedded players must have a viewport that is at least
+// 200px by 200px » (page « YouTube Player API Reference for iframe Embeds »,
+// developers.google.com/youtube/iframe_api_reference, consultée le 26.11.2026).
+const MIN_VIEWPORT_DP = 200;
+
+// Hauteur du lecteur pour une largeur donnée : 16:9, sans descendre sous le
+// minimum de YouTube. La largeur reste toujours celle du cadre. Sous 356 dp de
+// large (200 × 16/9), la hauteur reste à 200 : le lecteur devient plus haut que
+// 16:9, sans déborder en largeur. `aspectRatio` combiné à `minHeight` ne convient
+// pas : Yoga relève la hauteur au minimum puis recalcule la largeur depuis le
+// rapport, et le lecteur déborde de l'écran (constaté sur le Pixel le 27.11.2026,
+// taille d'affichage au cran 3 sur 5 et au-delà).
+function playerHeight(width: number): number {
+  return Math.max((width * 9) / 16, MIN_VIEWPORT_DP);
+}
 
 type YoutubeBridgePlayerProps = {
   videoId: string;
@@ -38,7 +54,7 @@ export function YoutubeBridgePlayer({ videoId }: YoutubeBridgePlayerProps) {
   // (Le test précède le composant intérieur : un hook ne peut pas être conditionnel.)
   if (!appId) {
     return (
-      <View style={[styles.container, styles.message]}>
+      <View style={[styles.container, styles.initialSize, styles.message]}>
         <ThemedText style={styles.messageText}>
           Développement : identifiant de l&apos;application introuvable (android.package), vidéo non
           chargée.
@@ -64,6 +80,14 @@ function BridgePlayerInner({ videoId, appUrl, onRetry }: InnerProps) {
   // (utilisé comme `baseUrl` du HTML en mode inline).
   const player = useYouTubePlayer(videoId, { playsinline: true, controls: true, origin: appUrl });
   const notifyStarted = usePlaybackCoordinator({ pause: () => player.pause() });
+
+  // Hauteur calculée à partir de la largeur mesurée du cadre (mise en page
+  // seulement, sans effet sur le lecteur). `null` avant la première mesure.
+  const [height, setHeight] = useState<number | null>(null);
+  const onLayout = (event: LayoutChangeEvent) => {
+    const next = playerHeight(event.nativeEvent.layout.width);
+    if (next !== height) setHeight(next);
+  };
 
   // Règles de YouTube : pas de lecture masquée. Les écrans d'onglets restent
   // montés quand on les quitte : la vidéo est donc mise en pause dès que son
@@ -130,26 +154,24 @@ function BridgePlayerInner({ videoId, appUrl, onRetry }: InnerProps) {
   }
 
   return (
-    <View style={styles.container}>
+    <View
+      style={[styles.container, height === null ? styles.initialSize : { height }]}
+      onLayout={onLayout}
+    >
       <YoutubeView player={player} width="100%" height="100%" webViewUrl={appUrl} />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  // La hauteur vient de `playerHeight` une fois la largeur mesurée ; avant la
+  // première mesure, `initialSize` donne une hauteur provisoire en 16:9.
   container: {
     width: '100%',
-    aspectRatio: 16 / 9,
-    // Exigence de YouTube : « Embedded players must have a viewport that is at
-    // least 200px by 200px » (page « YouTube Player API Reference for iframe
-    // Embeds », developers.google.com/youtube/iframe_api_reference, consultée le
-    // 26.11.2026). En 16:9, il faut 356 dp de large pour atteindre 200 de haut :
-    // sur un écran plus étroit (taille d'affichage agrandie, lecteur dans une
-    // carte), la hauteur reste à 200 et le cadre devient plus haut que 16:9 ; le
-    // lecteur garde alors l'image en 16:9, avec des bandes noires en haut et en
-    // bas (supposé, à vérifier sur l'appareil).
-    minHeight: 200,
     backgroundColor: '#000000',
+  },
+  initialSize: {
+    aspectRatio: 16 / 9,
   },
   message: {
     alignItems: 'center',
