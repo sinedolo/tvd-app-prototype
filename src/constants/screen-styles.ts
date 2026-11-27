@@ -25,12 +25,4 @@ export const screenStyles = StyleSheet.create({
     borderWidth: 2,
     borderColor: Colors.frame,
   },
-  // Marge verticale autour du contenu défilant.
-  content: {
-    paddingVertical: Spacing.three,
-  },
-  // Espacement entre deux blocs d'un même écran.
-  section: {
-    marginTop: Spacing.four,
-  },
 });
