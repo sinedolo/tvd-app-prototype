@@ -32,6 +32,9 @@ signaler l'écart plutôt que de choisir.
   affiche une police Material Symbols chargée par `expo-font`, sans module
   natif, donc sans nouveau build (code d'`expo-symbols` 58.0.5 lu,
   documentation du SDK 58 consultée le 23.11.2026).
+- Apparence : `StyleSheet` et jetons de design (`src/constants/theme.ts`), sans
+  NativeWind ni bibliothèque de styles ; palette unique et police système
+  (lot 10, 26 et 27.11.2026). Règles dans « Design ».
 - Cible web gardée « en sommeil » (décision du 10.11.2026), avec
   `web.output: "single"` dans `app.json`. Aucun travail, test ni dépendance
   propres au web sans demande (hors contrôle d'affichage ponctuel, sur
@@ -81,6 +84,46 @@ signaler l'écart plutôt que de choisir.
   article, jamais sur l'accueil. `settleImmediately` pour les écrans sans
   signal de fin de chargement (TV et Radio, dont les lecteurs affichent leur
   propre chargement).
+
+## Design
+
+- **Jetons** dans `src/constants/theme.ts` : couleurs (`Palette`, et `Colors`
+  par rôle), typographie (`Typography`), rayons (`Radius`), ombre (`Shadow`, en
+  `boxShadow`) et style « appuyé » (`Pressed`). Aucune couleur ni taille en dur
+  dans les composants, sauf le noir et le blanc des lecteurs vidéo et le voile
+  du direct.
+- **Palette unique** : même apparence quel que soit le thème du téléphone. Thème
+  de navigation clair et barre d'état `dark` (`expo-status-bar`) forcés en
+  JavaScript dans `src/app/_layout.tsx` ; aucun `useColorScheme`.
+  `userInterfaceStyle` (`automatic` dans `app.json`) : à traiter au lot du build
+  preview (configuration native, donc build).
+- **Police système** : aucune police chargée, aucune `fontFamily`.
+- **Répartition sur la hauteur** : `contentContainerStyle={screenStyles.page}`
+  (`flexGrow: 1`, `justifyContent: 'space-between'`, `gap`) sur le `ScrollView`
+  existant de chaque écran. Les blocs occupent toute la hauteur ; le défilement
+  n'intervient que si le contenu ne tient pas. Pas de marges fixes pour placer
+  les blocs.
+- **Style « appuyé » unique** : `Pressed`, sur tout ce qui se touche.
+- **Contraste AA** (4,5 pour le texte) : `cardTitle` (`#435c67`, 4,70 sur
+  `surface`) et `tabInactive` (blanc à 85 %, 4,52 sur `primary`), calculés le
+  26.11.2026 par la formule WCAG. Toute nouvelle couleur de texte se calcule de
+  même.
+- **`Link asChild`** (établi, code lu le 26.11.2026) : un style en fonction passé
+  à l'enfant est effacé, par la fusion `mergeProps` de `@radix-ui/react-slot`,
+  utilisée par le `Slot` d'`expo-router` 58.0.32 ; en développement, ce `Slot`
+  refuse aussi un tableau de styles (`expo-router/build/ui/Slot.js`,
+  `ShimSlotForReactNative`). Donner au `Pressable` un style **objet** fixe ;
+  l'apparence et l'état appuyé vont sur une vue intérieure (enfants en fonction
+  du `Pressable`), comme dans `Tile` et `PillButton`.
+- Constat (Pixel, 27.11.2026), **cause non démontrée** : sur l'écran Magazine,
+  une ligne `row` avec `flexWrap`, dont la première tuile passait de la pleine
+  largeur à la demi-largeur à l'arrivée du PDF, laissait les tuiles l'une sous
+  l'autre. Disposition retenue : ligne sans `flexWrap`, tuiles en demi-largeur
+  avec `flexGrow`, sans changement de style après le premier affichage.
+- **Maquette** : simple exemple de disposition, hors dépôt
+  (`~/projets/tvd-app-prototype-design/`). Ses commentaires sur `expo-video`
+  pour YouTube, les écrans empilés, `app/(tabs)/` et `lucide-react-native` ne
+  sont pas à suivre. Le `CLAUDE.md` et le comportement existant priment.
 
 ## Environnement : WSL et Windows
 
@@ -193,6 +236,20 @@ Fermer l'application (Expo Go ou development build) avant
   il peut répondre 404 pendant des heures (constaté le 16.11.2026). Un échec du
   flux n'est pas forcément une erreur du code : le vérifier par `curl` avant de
   corriger quoi que ce soit.
+- **Taille minimale du lecteur intégré** : « Embedded players must have a
+  viewport that is at least 200px by 200px » (page « YouTube Player API
+  Reference for iframe Embeds », developers.google.com, consultée le
+  26.11.2026). Hauteur = max(largeur × 9/16, 200), calculée à partir de la
+  largeur mesurée (`onLayout`) ; la largeur reste celle du cadre. Jamais
+  `aspectRatio` combiné à `minHeight` : le lecteur déborde alors de l'écran
+  (constaté sur le Pixel le 27.11.2026, à partir du cran 3 sur 5 de la taille
+  d'affichage) ; cause supposée : Yoga recalcule la largeur depuis la hauteur
+  minimale.
+- Limite : dans la carte « Dernier podcast en vidéo », au cran 5 de la taille
+  d'affichage (≈ 212 dp de large), le bouton plein écran du lecteur disparaît
+  (Pixel, 27.11.2026). La page des paramètres du lecteur de YouTube exige des
+  commandes entières quand elles sont affichées. Accepté pour le prototype ; à
+  corriger pour l'application officielle.
 
 ## Lecture audio et vidéo
 
@@ -247,7 +304,8 @@ Fermer l'application (Expo Go ou development build) avant
     lecture ; le lecteur recréé ouvre une session de base sans métadonnées,
     sans carte visible ;
   - supposé : le sous-titre « null » de la notification orpheline viendrait de
-    sa session libérée ;
+    sa session libérée ; un « null » est aussi apparu une fois sans lecteur
+    libéré (limite intermittente ci-dessous) ;
   - supposé : `expo-audio` ne retirerait pas la notification d'un lecteur
     libéré en pause (`clearSessionInternal` n'appelle pas `hideNotification` :
     code lu, non relevé) ;
@@ -257,6 +315,16 @@ Fermer l'application (Expo Go ou development build) avant
   - correction exigeant un correctif natif. Ticket voisin : expo/expo#48068
     (nettoyage des notifications d'`expo-video`), fermé le 19.11.2026, sans
     version corrigée indiquée. À revoir à la mise à jour du SDK.
+- **Seconde notification « null » du direct (limite intermittente)**, vue une
+  seule fois sur le Pixel le 27.11.2026 : quand la webradio démarre alors que
+  le direct joue (après trois actualisations), la notification du direct reste,
+  avec le sous-titre « null », à côté de celle de la radio. Non reproduite
+  ensuite, sur la branche du lot 10 comme sur `11c00ed`. Cause supposée : ordre
+  des tâches natives d'`expo-video` 58.0.14 à la désactivation par le
+  coordinateur (détail dans la feuille de route, notes du lot 10). Ne pas
+  corriger sans décision. Si elle réapparaît : relever canal et drapeaux
+  (« Diagnostic des notifications »), noter la séquence exacte. À revoir à la
+  mise à jour du SDK.
 - Nouvel épisode du podcast : ce chemin passe encore par `replace`, qui
   retélécharge le fichier. Échec observé une fois (23.11.2026, après un
   changement de réseau) : pas de reprise, notification vide. Cause supposée :
@@ -336,7 +404,10 @@ Diagnostic des notifications : Pixel relié en USB, dans WSL,
 `adb -s 23021FDEE003DX shell dumpsys media_session`. Filtrer les sorties sur
 `io.github.sinedolo.tvdappprototype` **avant tout affichage** et ne garder que
 les identifiants, canaux et états : jamais la sortie complète, qui contient les
-notifications personnelles du développeur.
+notifications personnelles du développeur. Les drapeaux (`flags=`) ne figurent
+pas sur la ligne `NotificationRecord` (constaté le 27.11.2026 : `flags=?`) ;
+supposé : ils sont dans les lignes suivantes de l'enregistrement. N'en extraire
+que les jetons `id=`, `channel=` et `flags=`, jamais les lignes entières.
 
 Si une commande propose d'installer ou de modifier une configuration, s'arrêter
 et demander. Pour un changement visible à l'écran, décrire le contrôle manuel à

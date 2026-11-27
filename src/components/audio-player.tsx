@@ -11,8 +11,7 @@ import { PlayerError } from '@/components/player-error';
 import type { RefreshablePlayer } from '@/components/refreshable-player';
 import { ThemedText } from '@/components/themed-text';
 import { NOTIFICATION_ARTIST } from '@/constants/notification';
-import { Spacing } from '@/constants/theme';
-import { useTheme } from '@/hooks/use-theme';
+import { Colors, Pressed, Radius, Spacing } from '@/constants/theme';
 
 // Délai maximal d'attente sans réponse : chargement initial, ou déplacement dans
 // le fichier (`seekTo`) qui ne se termine pas. Pas de minuteur pendant la lecture.
@@ -54,7 +53,6 @@ function formatTime(totalSeconds: number): string {
 // coordinateur). `useAudioPlayer` libère le lecteur natif au démontage ;
 // « Réessayer » du parent passe par le remontage par clé.
 export function AudioPlayer({ source, title, live = false, ref }: AudioPlayerProps) {
-  const theme = useTheme();
   // Source figée à la création : `useAudioPlayer` recrée le lecteur (donc le
   // libère) quand sa source change, et un lecteur libéré peut laisser sa
   // notification (voir `RefreshablePlayer`). Une nouvelle source (`source`) n'est
@@ -323,7 +321,7 @@ export function AudioPlayer({ source, title, live = false, ref }: AudioPlayerPro
       {hasError ? (
         <PlayerError compact message="Impossible de lire ce son." onRetry={retry} />
       ) : (
-        <View style={[styles.panel, { backgroundColor: theme.backgroundElement }]}>
+        <View style={styles.panel}>
           <ThemedText type="small">
             {stateLabel}
             {live
@@ -337,7 +335,11 @@ export function AudioPlayer({ source, title, live = false, ref }: AudioPlayerPro
                 accessibilityLabel={`Reculer de ${SKIP_SECONDS} secondes`}
                 disabled={!status.isLoaded}
                 onPress={() => seekBy(-SKIP_SECONDS)}
-                style={[styles.button, !status.isLoaded && styles.disabled]}
+                style={({ pressed }) => [
+                  styles.button,
+                  pressed && Pressed,
+                  !status.isLoaded && styles.disabled,
+                ]}
               >
                 <ThemedText type="smallBold">−{SKIP_SECONDS} s</ThemedText>
               </Pressable>
@@ -345,9 +347,11 @@ export function AudioPlayer({ source, title, live = false, ref }: AudioPlayerPro
             <Pressable
               accessibilityRole="button"
               onPress={togglePlay}
-              style={[styles.button, styles.playButton]}
+              style={({ pressed }) => [styles.button, styles.playButton, pressed && Pressed]}
             >
-              <ThemedText type="smallBold">{status.playing ? 'Pause' : 'Lecture'}</ThemedText>
+              <ThemedText type="smallBold" themeColor="onPrimary">
+                {status.playing ? 'Pause' : 'Lecture'}
+              </ThemedText>
             </Pressable>
             {!live && (
               <Pressable
@@ -355,7 +359,11 @@ export function AudioPlayer({ source, title, live = false, ref }: AudioPlayerPro
                 accessibilityLabel={`Avancer de ${SKIP_SECONDS} secondes`}
                 disabled={!status.isLoaded}
                 onPress={() => seekBy(SKIP_SECONDS)}
-                style={[styles.button, !status.isLoaded && styles.disabled]}
+                style={({ pressed }) => [
+                  styles.button,
+                  pressed && Pressed,
+                  !status.isLoaded && styles.disabled,
+                ]}
               >
                 <ThemedText type="smallBold">+{SKIP_SECONDS} s</ThemedText>
               </Pressable>
@@ -374,8 +382,9 @@ const styles = StyleSheet.create({
     gap: Spacing.two,
   },
   panel: {
+    backgroundColor: Colors.surface,
     padding: Spacing.three,
-    borderRadius: Spacing.two,
+    borderRadius: Radius.card,
     gap: Spacing.two,
   },
   controls: {
@@ -385,13 +394,15 @@ const styles = StyleSheet.create({
   button: {
     paddingHorizontal: Spacing.three,
     paddingVertical: Spacing.two,
-    borderRadius: Spacing.two,
+    borderRadius: Radius.pill,
     borderWidth: 1,
-    borderColor: '#808080',
+    borderColor: Colors.primary,
   },
+  // Lecture/Pause : pilule pleine, texte blanc.
   playButton: {
     flex: 1,
     alignItems: 'center',
+    backgroundColor: Colors.primary,
   },
   disabled: {
     opacity: 0.4,

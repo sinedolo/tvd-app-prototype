@@ -1,10 +1,12 @@
-import { DarkTheme, DefaultTheme, Tabs, ThemeProvider } from 'expo-router';
+import { DefaultTheme, Tabs, ThemeProvider, type Theme } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
 import { SymbolView, type SymbolViewProps } from 'expo-symbols';
-import { useColorScheme, type ColorValue } from 'react-native';
+import { Text, type ColorValue } from 'react-native';
 
 import { BackToHomeButton } from '@/components/back-to-home-button';
 import { PlaybackCoordinatorProvider } from '@/components/playback-coordinator';
 import { Icons } from '@/constants/icons';
+import { Colors, Typography } from '@/constants/theme';
 
 // Mise en page racine : elle enveloppe tous les écrans de l'application.
 // Le coordinateur de lecture est ici, à la racine : il sert tous les écrans.
@@ -18,6 +20,57 @@ import { Icons } from '@/constants/icons';
 //
 // Depuis le SDK 58, seuls les écrans déclarés ici apparaissent dans la navigation :
 // toute nouvelle route doit avoir son `Tabs.Screen`.
+
+// Palette unique : le thème de navigation est toujours le thème clair, aux
+// couleurs de la palette, quel que soit le thème du téléphone.
+const navigationTheme: Theme = {
+  ...DefaultTheme,
+  colors: {
+    ...DefaultTheme.colors,
+    primary: Colors.primary,
+    background: Colors.background,
+    card: Colors.background,
+    text: Colors.text,
+    border: Colors.hairline,
+  },
+};
+
+// Options communes : en-tête au fond de la page, sans ombre, titre de 24 px en
+// gras ; pied de page `primary`, onglet actif blanc et en demi-gras, onglets
+// inactifs blancs à 85 %.
+const screenOptions = {
+  headerStyle: { backgroundColor: Colors.background },
+  headerShadowVisible: false,
+  headerTitleAlign: 'left',
+  headerTitleStyle: { fontSize: Typography.title.fontSize, fontWeight: 700 },
+  headerTintColor: Colors.text,
+  sceneStyle: { backgroundColor: Colors.background },
+  tabBarStyle: {
+    backgroundColor: Colors.primary,
+    borderTopColor: Colors.hairline,
+    borderTopWidth: 2,
+  },
+  tabBarActiveTintColor: Colors.onPrimary,
+  tabBarInactiveTintColor: Colors.tabInactive,
+  tabBarLabel: TabLabel,
+} as const;
+
+// Libellé d'un onglet du pied de page : demi-gras pour l'onglet actif.
+function TabLabel({
+  focused,
+  color,
+  children,
+}: {
+  focused: boolean;
+  color: ColorValue;
+  children: string;
+}) {
+  return (
+    <Text style={{ ...Typography.caption, color, fontWeight: focused ? 600 : 400 }}>
+      {children}
+    </Text>
+  );
+}
 
 // Options d'un écran de contenu. Le bouton de l'onglet est masqué sans masquer
 // l'écran : ne pas utiliser `href: null`, qui, au SDK 58, marque l'écran comme
@@ -36,9 +89,10 @@ function tabIcon(name: SymbolViewProps['name']) {
 }
 
 export default function RootLayout() {
-  const colorScheme = useColorScheme();
   return (
-    <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
+    <ThemeProvider value={navigationTheme}>
+      {/* Texte foncé dans la barre d'état, sur le fond clair de la page. */}
+      <StatusBar style="dark" />
       <PlaybackCoordinatorProvider>
         <Tabs
           // React Activity masquerait les onglets quittés en exécutant le nettoyage
@@ -48,12 +102,15 @@ export default function RootLayout() {
           // Retour Android : vers l'accueil (premier écran déclaré), puis sortie de
           // l'application.
           backBehavior="firstRoute"
+          screenOptions={screenOptions}
         >
+          {/* `title` : libellé de l'onglet et nom de l'écran ; `headerTitle` : texte
+              de l'en-tête. L'accueil porte son titre dans la page. */}
           <Tabs.Screen
             name="index"
             options={{
               title: 'Accueil',
-              headerTitle: 'TV Découverte',
+              headerTitle: '',
               tabBarIcon: tabIcon(Icons.home),
             }}
           />
@@ -61,7 +118,7 @@ export default function RootLayout() {
             name="tv"
             options={{
               title: 'TV',
-              headerTitle: 'TV en direct',
+              headerTitle: 'TV',
               headerLeft: BackToHomeButton,
               tabBarIcon: tabIcon(Icons.tv),
             }}
@@ -70,21 +127,22 @@ export default function RootLayout() {
             name="radio"
             options={{
               title: 'Radio',
+              headerTitle: 'RADIO',
               headerLeft: BackToHomeButton,
               tabBarIcon: tabIcon(Icons.radio),
             }}
           />
           <Tabs.Screen
             name="video"
-            options={{ ...contentScreenOptions, title: 'Dernière vidéo' }}
+            options={{ ...contentScreenOptions, title: 'Vidéo', headerTitle: 'VIDÉO' }}
           />
           <Tabs.Screen
             name="podcast"
-            options={{ ...contentScreenOptions, title: 'Dernier podcast' }}
+            options={{ ...contentScreenOptions, title: 'Podcast', headerTitle: 'PODCAST' }}
           />
           <Tabs.Screen
             name="article"
-            options={{ ...contentScreenOptions, title: 'Dernier article' }}
+            options={{ ...contentScreenOptions, title: 'Magazine', headerTitle: 'MAGAZINE' }}
           />
         </Tabs>
       </PlaybackCoordinatorProvider>

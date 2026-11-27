@@ -1,9 +1,14 @@
 import * as WebBrowser from 'expo-web-browser';
 import { useEffect } from 'react';
-import { ActivityIndicator, Image, Linking, Pressable, StyleSheet, View } from 'react-native';
+import { Image, Linking, StyleSheet, View } from 'react-native';
 
+import { ContentCard } from '@/components/content-card';
+import { ContentError, ContentLoading } from '@/components/content-state';
+import { HeroCard } from '@/components/hero-card';
 import { ThemedText } from '@/components/themed-text';
-import { Spacing } from '@/constants/theme';
+import { Tile } from '@/components/tile';
+import { Icons } from '@/constants/icons';
+import { Radius, Spacing } from '@/constants/theme';
 import { useLatestArticle } from '@/hooks/use-latest-article';
 import { formatDateFr } from '@/utils/format-date-fr';
 import { isTrustedUrl } from '@/utils/trusted-url';
@@ -41,14 +46,18 @@ async function openPdf(url: string) {
   }
 }
 
+const HERO_TITLE = 'LE DERNIER ARTICLE PUBLIÉ';
+
 type LatestArticleProps = {
   // Appelé quand le chargement de l'article se termine (succès ou erreur).
   onSettled?: () => void;
 };
 
-// Dernier article du magazine : chargement, erreur avec « Réessayer », ou aperçu
-// (image, titre, date, extrait) avec les boutons « Lire l'article » et, si trouvé,
-// « Lire le PDF ».
+// Dernier article du magazine : héro, puis chargement, erreur avec « Réessayer »,
+// ou aperçu : image, résumé dans une carte, tuile « NAVIGATEUR » et, seulement si
+// un PDF a été trouvé, tuile « PDF ». Une fois l'article chargé, le héro porte
+// son titre et sa date. Le fragment rend des blocs de l'écran, répartis sur la
+// hauteur.
 export function LatestArticle({ onSettled }: LatestArticleProps) {
   const { state, reload } = useLatestArticle();
 
@@ -58,26 +67,31 @@ export function LatestArticle({ onSettled }: LatestArticleProps) {
 
   if (state.status === 'loading') {
     return (
-      <View style={styles.center}>
-        <ActivityIndicator />
-      </View>
+      <>
+        <HeroCard title={HERO_TITLE} />
+        <ContentLoading />
+      </>
     );
   }
 
   if (state.status === 'error') {
     return (
-      <View style={styles.center}>
-        <ThemedText style={styles.centerText}>{state.message}</ThemedText>
-        <Pressable accessibilityRole="button" onPress={reload} style={styles.button}>
-          <ThemedText type="linkPrimary">Réessayer</ThemedText>
-        </Pressable>
-      </View>
+      <>
+        <HeroCard title={HERO_TITLE} />
+        <ContentError message={state.message} onRetry={reload} />
+      </>
     );
   }
 
   const { article, pdfUrl } = state;
+  // Résumé affiché seulement s'il reste du texte après retrait des espaces.
+  const excerpt = article.excerpt.trim();
   return (
-    <View>
+    <>
+      <HeroCard
+        title={HERO_TITLE}
+        lines={[article.title, formatDateFr(new Date(article.publishedAt))]}
+      />
       {article.image && (
         <Image
           source={{ uri: article.image.url }}
@@ -87,63 +101,48 @@ export function LatestArticle({ onSettled }: LatestArticleProps) {
           accessibilityLabel={article.image.alt || undefined}
         />
       )}
-      <View style={styles.info}>
-        <ThemedText type="smallBold">{article.title}</ThemedText>
-        <ThemedText type="small" themeColor="textSecondary">
-          {formatDateFr(new Date(article.publishedAt))}
-        </ThemedText>
-        {article.excerpt !== '' && (
+      {excerpt !== '' && (
+        <ContentCard>
           <ThemedText type="small" numberOfLines={5}>
-            {article.excerpt}
+            {excerpt}
           </ThemedText>
+        </ContentCard>
+      )}
+      <View style={styles.tiles}>
+        <Tile
+          icon={Icons.browser}
+          title="NAVIGATEUR"
+          subtitle="Lire dans le navigateur"
+          accessibilityLabel={`Lire l’article : ${article.title}`}
+          onPress={() => openArticle(article.link)}
+        />
+        {pdfUrl && (
+          <Tile
+            icon={Icons.pdf}
+            title="PDF"
+            subtitle="Lire en PDF"
+            accessibilityLabel={`Lire le PDF : ${article.title}`}
+            onPress={() => openPdf(pdfUrl)}
+          />
         )}
-        <View style={styles.actions}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={`Lire l’article : ${article.title}`}
-            onPress={() => openArticle(article.link)}
-            style={styles.button}
-          >
-            <ThemedText type="linkPrimary">Lire l&apos;article</ThemedText>
-          </Pressable>
-          {pdfUrl && (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`Lire le PDF : ${article.title}`}
-              onPress={() => openPdf(pdfUrl)}
-              style={styles.button}
-            >
-              <ThemedText type="linkPrimary">Lire le PDF</ThemedText>
-            </Pressable>
-          )}
-        </View>
       </View>
-    </View>
+    </>
   );
 }
 
 const styles = StyleSheet.create({
-  center: {
-    alignItems: 'center',
-    padding: Spacing.three,
-    gap: Spacing.two,
-  },
-  centerText: {
-    textAlign: 'center',
-  },
   image: {
     width: '100%',
+    borderRadius: Radius.image,
   },
-  info: {
-    padding: Spacing.three,
-    gap: Spacing.one,
-  },
-  actions: {
+  // Une ou deux tuiles sur une seule ligne, sans retour à la ligne : les tuiles
+  // en demi-largeur s'étirent (`flexGrow`) ; NAVIGATEUR seule occupe toute la
+  // largeur, et se partage la ligne avec PDF quand il arrive. Aucun style ne
+  // change à l'arrivée du PDF (seul un enfant s'ajoute) : passer NAVIGATEUR de
+  // `wide` à la demi-largeur après le premier affichage laissait les tuiles l'une
+  // sous l'autre (constaté sur le Pixel le 27.11.2026, cause non démontrée).
+  tiles: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: Spacing.two,
-  },
-  button: {
-    padding: Spacing.two,
+    gap: Spacing.three,
   },
 });

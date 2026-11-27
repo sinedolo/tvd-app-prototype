@@ -1,45 +1,72 @@
-import { ScrollView, StyleSheet } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 
-import { HomeTile } from '@/components/home-tile';
+import { HeroCard } from '@/components/hero-card';
+import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
+import { Tile } from '@/components/tile';
+import { BRAND_TAGLINE } from '@/constants/brand';
 import { Icons } from '@/constants/icons';
 import { screenStyles } from '@/constants/screen-styles';
 import { Spacing } from '@/constants/theme';
 
-// Accueil : grille de tuiles statiques. Live et Webradio ouvrent les onglets TV et
-// Radio ; les autres ouvrent un écran de contenu. Pas de « tirer pour actualiser » :
-// rien n'est chargé ici.
+// Accueil : en-tête de page, carte héro, puis grille de tuiles statiques. TV et
+// Radio ouvrent les onglets ; les autres tuiles ouvrent un écran de contenu.
+// Pas de « tirer pour actualiser » : rien n'est chargé ici. La barre d'en-tête
+// des onglets reste, sans titre : le titre est dans la page.
 export default function HomeScreen() {
   return (
     <ThemedView style={screenStyles.container}>
-      <ScrollView contentContainerStyle={styles.grid}>
-        <HomeTile href="/tv" icon={Icons.tv} title="Live" subtitle="Le direct TV" />
-        <HomeTile href="/video" icon={Icons.video} title="Dernière vidéo" subtitle="Sur YouTube" />
-        <HomeTile href="/radio" icon={Icons.radio} title="Webradio" subtitle="En continu" />
-        <HomeTile
-          href="/podcast"
-          icon={Icons.podcast}
-          title="Dernier podcast"
-          subtitle="En audio et en vidéo"
+      <ScrollView contentContainerStyle={screenStyles.page}>
+        <View style={styles.pageHeader}>
+          <ThemedText type="caption">Prototype 1.0</ThemedText>
+          <ThemedText type="title" accessibilityRole="header" style={styles.brand}>
+            TV DÉCOUVERTE
+          </ThemedText>
+          <ThemedText type="small">Créativité et imagination</ThemedText>
+        </View>
+        <HeroCard
+          variant="display"
+          title="L’esprit d’ouverture et de découverte"
+          lines={[BRAND_TAGLINE]}
         />
-        <HomeTile
-          href="/article"
-          icon={Icons.article}
-          title="Dernier article"
-          subtitle="Le magazine"
-          wide
-        />
+        <View style={styles.grid}>
+          <Tile href="/tv" icon={Icons.tv} title="TV" subtitle="Direct TV" />
+          <Tile href="/video" icon={Icons.video} title="VIDÉO" subtitle="Dernière vidéo publiée" />
+          <Tile href="/radio" icon={Icons.radio} title="RADIO" subtitle="Webradio" />
+          <Tile
+            href="/podcast"
+            icon={Icons.podcast}
+            title="PODCAST"
+            subtitle="Dernier podcast publié"
+          />
+          <Tile
+            href="/article"
+            icon={Icons.article}
+            title="MAGAZINE"
+            subtitle="Dernier article publié"
+            wide
+          />
+        </View>
       </ScrollView>
     </ThemedView>
   );
 }
 
 const styles = StyleSheet.create({
+  pageHeader: {
+    alignItems: 'center',
+    gap: Spacing.one,
+  },
+  // Titre de marque : graisse normale et lettres espacées, comme la maquette.
+  brand: {
+    fontWeight: 400,
+    letterSpacing: 0.6,
+    marginTop: Spacing.three,
+  },
   // Tuiles en lignes qui passent à la ligne : deux par ligne, la dernière pleine largeur.
   grid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: Spacing.three,
-    padding: Spacing.three,
   },
 });

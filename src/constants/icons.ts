@@ -8,10 +8,15 @@ type IconName = SymbolViewProps['name'];
 
 export const Icons = {
   home: { ios: 'house', android: 'home', web: 'home' },
-  tv: { ios: 'tv', android: 'live_tv', web: 'live_tv' },
+  // Tuiles et onglets : les plus proches des icônes de la maquette (téléviseur,
+  // clap de cinéma, poste de radio, casque, journal).
+  tv: { ios: 'tv', android: 'tv', web: 'tv' },
   radio: { ios: 'radio', android: 'radio', web: 'radio' },
-  video: { ios: 'play.rectangle', android: 'smart_display', web: 'smart_display' },
-  podcast: { ios: 'mic', android: 'podcasts', web: 'podcasts' },
-  article: { ios: 'newspaper', android: 'article', web: 'article' },
+  video: { ios: 'movieclapper', android: 'movie', web: 'movie' },
+  podcast: { ios: 'headphones', android: 'headphones', web: 'headphones' },
+  article: { ios: 'newspaper', android: 'newspaper', web: 'newspaper' },
   back: { ios: 'chevron.left', android: 'arrow_back', web: 'arrow_back' },
+  forward: { ios: 'arrow.right', android: 'arrow_forward', web: 'arrow_forward' },
+  browser: { ios: 'safari', android: 'open_in_browser', web: 'open_in_browser' },
+  pdf: { ios: 'doc.richtext', android: 'picture_as_pdf', web: 'picture_as_pdf' },
 } as const satisfies Record<string, IconName>;
