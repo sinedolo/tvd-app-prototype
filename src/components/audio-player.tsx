@@ -9,6 +9,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { usePlaybackCoordinator } from '@/components/playback-coordinator';
 import { PlayerError } from '@/components/player-error';
 import type { RefreshablePlayer } from '@/components/refreshable-player';
+import { SeekSlider } from '@/components/seek-slider';
 import { ThemedText } from '@/components/themed-text';
 import { NOTIFICATION_ARTIST } from '@/constants/notification';
 import { Colors, Pressed, Radius, Spacing } from '@/constants/theme';
@@ -23,6 +24,14 @@ const SKIP_SECONDS = 15;
 // Flux continu : délai au-delà duquel une relance au direct non confirmée est
 // abandonnée (son rétabli). À ajuster après essais.
 const RELOAD_CONFIRM_TIMEOUT_MS = 5_000;
+
+// Curseur : après le relâchement, la position du doigt reste affichée jusqu'à ce
+// que le lecteur annonce une position à moins de `SEEK_SETTLE_TOLERANCE_S`, ou au
+// plus `SEEK_SETTLE_TIMEOUT_MS`. Sur Android, `seekTo` répond sans attendre que
+// la nouvelle position soit annoncée à JavaScript (code d'expo-audio lu) : sans
+// cette attente, le pouce pourrait revenir brièvement à l'ancienne position.
+const SEEK_SETTLE_TOLERANCE_S = 1;
+const SEEK_SETTLE_TIMEOUT_MS = 2_000;
 
 // Coupe ou rétablit le son. Hors du composant : le React Compiler interdit de
 // modifier dans le composant l'objet renvoyé par un hook.
@@ -225,15 +234,69 @@ export function AudioPlayer({ source, title, live = false, ref }: AudioPlayerPro
     return () => clearTimeout(timer);
   }, [hasError, status.isLoaded, seeking, attempt, title]);
 
-  const seekTo = async (seconds: number) => {
+  // Renvoie false si le déplacement a échoué.
+  const seekTo = async (seconds: number): Promise<boolean> => {
     setSeeking(true);
     try {
       await player.seekTo(seconds);
+      return true;
     } catch (error) {
       console.info(`Audio « ${title} » : échec du déplacement`, error);
+      return false;
     } finally {
       setSeeking(false);
     }
+  };
+
+  // Curseur (fichier seulement). `dragValue` : position du doigt, affichée à la
+  // place de celle du lecteur pendant le glissement, puis jusqu'à confirmation
+  // (voir `SEEK_SETTLE_TIMEOUT_MS`). `dragValueRef` : la même valeur, lisible au
+  // relâchement, qui ne transmet pas de valeur et peut précéder le rendu suivant.
+  // `stopSettle` : arrête l'attente de confirmation en cours.
+  const [dragValue, setDragValue] = useState<number | null>(null);
+  const dragValueRef = useRef<number | null>(null);
+  const stopSettle = useRef<(() => void) | null>(null);
+
+  const endDrag = useCallback(() => {
+    stopSettle.current?.();
+    stopSettle.current = null;
+    dragValueRef.current = null;
+    setDragValue(null);
+  }, []);
+
+  // Au démontage, ni minuteur ni abonnement ne doivent survivre.
+  useEffect(() => () => stopSettle.current?.(), []);
+
+  const onSliderChange = (seconds: number) => {
+    // Nouveau glissement pendant une attente de confirmation : elle est abandonnée.
+    stopSettle.current?.();
+    stopSettle.current = null;
+    dragValueRef.current = seconds;
+    setDragValue(seconds);
+  };
+
+  // Relâchement : déplacement par le même chemin que ±15 s. L'abonnement est pris
+  // avant `seekTo`, pour ne pas manquer l'annonce de la nouvelle position.
+  const onSliderRelease = () => {
+    const target = dragValueRef.current;
+    if (target === null) return;
+    stopSettle.current?.();
+    const subscription = player.addListener('playbackStatusUpdate', (update) => {
+      if (Math.abs(update.currentTime - target) < SEEK_SETTLE_TOLERANCE_S) endDrag();
+    });
+    const timer = setTimeout(() => {
+      console.info(
+        `Audio « ${title} » : position du curseur non confirmée après ${SEEK_SETTLE_TIMEOUT_MS / 1000} s`,
+      );
+      endDrag();
+    }, SEEK_SETTLE_TIMEOUT_MS);
+    stopSettle.current = () => {
+      clearTimeout(timer);
+      subscription.remove();
+    };
+    void seekTo(target).then((ok) => {
+      if (!ok) endDrag();
+    });
   };
 
   const seekBy = (delta: number) => {
@@ -258,6 +321,7 @@ export function AudioPlayer({ source, title, live = false, ref }: AudioPlayerPro
   const retry = () => {
     setStalled(false);
     setSeeking(false);
+    endDrag();
     setAttempt(0);
     pausedSinceStart.current = false;
     endReload();
@@ -278,6 +342,7 @@ export function AudioPlayer({ source, title, live = false, ref }: AudioPlayerPro
     );
     setStalled(false);
     setSeeking(false);
+    endDrag();
     setAttempt(0);
     pausedSinceStart.current = false;
     endReload();
@@ -315,6 +380,14 @@ export function AudioPlayer({ source, title, live = false, ref }: AudioPlayerPro
   else if (status.isBuffering) stateLabel = 'Mise en mémoire…';
   else if (status.playing) stateLabel = 'Lecture';
 
+  // Curseur désactivé tant que la durée est inconnue ; plage 0..1 en attendant
+  // (une plage vide 0..0 est évitée côté Compose).
+  const sliderDisabled = !status.isLoaded || !(status.duration > 0);
+  const sliderMax = sliderDisabled ? 1 : status.duration;
+  const sliderValue = sliderDisabled
+    ? 0
+    : Math.min(Math.max(dragValue ?? status.currentTime, 0), sliderMax);
+
   return (
     <View style={styles.container}>
       <ThemedText type="smallBold">{title}</ThemedText>
@@ -328,6 +401,16 @@ export function AudioPlayer({ source, title, live = false, ref }: AudioPlayerPro
               ? ' · Flux continu'
               : ` · ${formatTime(status.currentTime)} / ${formatTime(status.duration)}`}
           </ThemedText>
+          {!live && (
+            <SeekSlider
+              value={sliderValue}
+              max={sliderMax}
+              disabled={sliderDisabled}
+              onChange={onSliderChange}
+              onRelease={onSliderRelease}
+              accessibilityLabel="Position dans l'épisode"
+            />
+          )}
           <View style={styles.controls}>
             {!live && (
               <Pressable
