@@ -32,6 +32,18 @@ signaler l'écart plutôt que de choisir.
   affiche une police Material Symbols chargée par `expo-font`, sans module
   natif, donc sans nouveau build (code d'`expo-symbols` 58.0.5 lu,
   documentation du SDK 58 consultée le 23.11.2026).
+- Curseur de position du podcast : `Slider` d'`@expo/ui/jetpack-compose`, dans
+  un `Host` (`src/components/seek-slider.android.tsx`), avec
+  `onValueChangeFinished` au relâchement. Le curseur
+  `@expo/ui/community/slider` n'a pas de signal de relâchement au SDK 58 :
+  `onSlidingStart` et `onSlidingComplete` y sont « not yet supported »
+  (documentation « Slider », drop-in replacements, SDK 58, consultée le
+  30.11.2026). `@expo/ui` 58.0.29 est dans le development build du 20.11.2026
+  (constaté sur le Pixel le 30.11.2026).
+- **Extensions par plateforme** : Metro choisit `nom.android.tsx` sur Android
+  et `nom.tsx` ailleurs. TypeScript ne lit que `nom.tsx`, qui porte donc le
+  type commun. `seek-slider.tsx` ne rend rien : **pas de curseur sur iOS ni sur
+  le web**, à remplacer au feu vert iOS (Décision 04).
 - Apparence : `StyleSheet` et jetons de design (`src/constants/theme.ts`), sans
   NativeWind ni bibliothèque de styles ; palette unique et police système
   (lot 10, 26 et 27.11.2026). Règles dans « Design ».
@@ -103,6 +115,22 @@ signaler l'écart plutôt que de choisir.
   existant de chaque écran. Les blocs occupent toute la hauteur ; le défilement
   n'intervient que si le contenu ne tient pas. Pas de marges fixes pour placer
   les blocs.
+- **Hauteur réservée dans les cartes à données** (`ContentSummary`) : deux
+  lignes de titre et une de date, aussi en chargement et en erreur. Calcul :
+  `minHeight` à partir de `Typography` × `fontScale`. Sur Android, l'interligne
+  suit la taille de police (conversion en SP, code de React Native 0.88 lu) ;
+  la taille d'affichage agit de même sur les textes et sur cette hauteur.
+  Raison : avec `space-between`, une carte qui grandit déplace le bloc voisin.
+  Mesuré sur le Pixel (`onLayout`, 30.11.2026) : sans réservation, le lecteur
+  remontait de 26 sur la TV et de 17,43 sur la Radio (deux fois par
+  actualisation) ; avec réservation, l'écart est de 0,29 sur la TV et nul sur
+  la Radio. Supposé, non vérifié : depuis Android 14, la mise à l'échelle non
+  linéaire des polices laisserait un vide sous la date aux grandes tailles,
+  sans déplacement.
+- Limite de la carte « Le dernier podcast publié » (Radio) : `useLatestPodcast`
+  cherche aussi le MP3. Si cette seconde requête échoue au premier chargement,
+  le hook passe en erreur et la carte reste au libellé fixe, alors que
+  l'épisode était trouvé. Accepté le 30.11.2026, hook inchangé.
 - **Style « appuyé » unique** : `Pressed`, sur tout ce qui se touche.
 - **Contraste AA** (4,5 pour le texte) : `cardTitle` (`#435c67`, 4,70 sur
   `surface`) et `tabInactive` (blanc à 85 %, 4,52 sur `primary`), calculés le
@@ -270,7 +298,9 @@ Fermer l'application (Expo Go ou development build) avant
   le même épisode, `replace` pour un nouvel épisode. Les données du podcast
   s'actualisent sans repasser par l'état de chargement ; en cas d'échec,
   l'épisode affiché est gardé, et un nouvel épisode sans MP3 n'est pas affiché
-  avant le prochain démarrage.
+  avant le prochain démarrage. Une `key` est permise sur une carte sans lecteur
+  (cartes TV et Radio, `refreshKey`) ; envelopper un lecteur dans une nouvelle
+  `View` le recrée (constaté pendant la mesure du 30.11.2026).
 - Pas de lecture automatique : aucun lecteur ne démarre à l'ouverture d'un
   écran ni à l'entrée d'un onglet. Seule exception : un lecteur actualisé
   pendant sa lecture reprend (direct et webradio au direct, podcast depuis le
@@ -332,6 +362,15 @@ Fermer l'application (Expo Go ou development build) avant
 - Rechargement par Metro (touche `r`) ou Fast Refresh d'un fichier de lecteur :
   les lecteurs sont recréés et une notification orpheline `expo-video` peut
   apparaître. Développement seulement ; fermer l'application pour la retirer.
+- Curseur du podcast : la position du doigt reste affichée pendant le
+  glissement, puis jusqu'à ce que le lecteur annonce une position à moins
+  d'1 s (au plus 2 s). Raison : sur Android, `seekTo` d'`expo-audio` répond
+  sans attendre que la nouvelle position soit annoncée à JavaScript (code natif
+  lu). Le délai de 2 s n'a pas été atteint lors des essais du 30.11.2026
+  (journal de Metro). Le déplacement passe par le même `seekTo` que ±15 s.
+- TalkBack annonce la valeur du curseur en minutes (constaté sur le Pixel le
+  30.11.2026 ; cause inconnue, le `Slider` Compose ne reçoit que des secondes
+  et une `contentDescription`).
 
 ## Règles dures
 
