@@ -38,8 +38,9 @@ signaler l'écart plutôt que de choisir.
   `@expo/ui/community/slider` n'a pas de signal de relâchement au SDK 58 :
   `onSlidingStart` et `onSlidingComplete` y sont « not yet supported »
   (documentation « Slider », drop-in replacements, SDK 58, consultée le
-  30.11.2026). `@expo/ui` 58.0.29 est dans le development build du 20.11.2026
-  (constaté sur le Pixel le 30.11.2026).
+  30.11.2026). `@expo/ui` est en 58.0.30 dans le development build du
+  30.11.2026 ; son module Compose a été constaté dans celui du 20.11.2026
+  (Pixel, 30.11.2026).
 - **Extensions par plateforme** : Metro choisit `nom.android.tsx` sur Android
   et `nom.tsx` ailleurs. TypeScript ne lit que `nom.tsx`, qui porte donc le
   type commun. `seek-slider.tsx` ne rend rien : **pas de curseur sur iOS ni sur
@@ -58,9 +59,12 @@ signaler l'écart plutôt que de choisir.
   `react-native-webview` reste installé (dépendance directe du projet).
 - `expo-dev-client` est installé : le profil `development` d'EAS produit un
   development build (APK). Un development build ne contient que les modules
-  natifs installés **avant** sa construction : celui du 20.11.2026, installé sur
-  le Pixel, contient `expo-video`, `expo-audio` et `react-native-webview`. Un
-  paquet natif ajouté depuis exige un nouveau build.
+  natifs installés **avant** sa construction. Celui installé sur le Pixel est
+  celui du 30.11.2026 (commit `0514334`, empreinte EAS `7dd2e59`), qui remplace
+  celui du 20.11.2026 ; il contient notamment `expo-modules-core` 58.2.0,
+  `@expo/ui` 58.0.30, `expo-video` 58.0.14, `expo-audio` 58.0.12 et
+  `react-native-webview` 14.0.1. Un paquet natif ajouté après la construction du
+  build installé exige un nouveau build.
 - Node : version fixée par `.nvmrc` (26), gestionnaire de paquets npm.
 - EAS (Expo Application Services) pour les builds dans le cloud.
 
@@ -408,6 +412,18 @@ Fermer l'application (Expo Go ou development build) avant
   `expo-video`). Le signaler sans l'annuler ; le développeur décide.
 - Un paquet qu'Expo ne connaît pas est inscrit avec la plage `^` de npm ; le
   verrou (`package-lock.json`) fixe la version réellement installée.
+- Une dépendance de pair requise d'un paquet natif se déclare directement par
+  `npx expo install`, même si un autre paquet l'installe déjà (cas
+  d'`expo-asset` pour `expo-audio`, 01.12.2026).
+- Plugins sans option ajoutés à `app.json` par `npx expo install`, et gardés :
+  `expo-status-bar`, `expo-web-browser`, `expo-image`, `expo-asset`.
+- Après une installation ou une mise à jour, lancer `npx expo-doctor` sur un
+  réseau stable. Un échec des contrôles en réseau (schéma d'`app.json`, React
+  Native Directory, « Could not fetch bundled native modules ») n'est pas un
+  défaut du projet : relancer avant de corriger.
+- Une alerte `npm audit` se corrige de préférence par `npm update <paquet>` dans
+  la plage existante, après `--dry-run`. Refuser `npm audit fix` s'il touche
+  d'autres paquets que celui de l'alerte (cas de `cross-spawn`, 01.12.2026).
 - Quand une modification supprime le dernier usage d'un paquet (import, plugin
   d'`app.json`), le retirer dans le même lot, après vérification par
   `npm explain`. Ne pas retirer un paquet que la pile gardée exige (dépendance
@@ -448,6 +464,11 @@ pas sur la ligne `NotificationRecord` (constaté le 27.11.2026 : `flags=?`) ;
 supposé : ils sont dans les lignes suivantes de l'enregistrement. N'en extraire
 que les jetons `id=`, `channel=` et `flags=`, jamais les lignes entières.
 
+Ne jamais lancer en parallèle des commandes qui dépendent l'une de l'autre
+(création d'une branche puis installation) : attendre le succès de la première,
+et s'arrêter si elle échoue. `npm audit` se termine par un code non nul quand une
+alerte existe : ne pas l'enchaîner par `&&`.
+
 Si une commande propose d'installer ou de modifier une configuration, s'arrêter
 et demander. Pour un changement visible à l'écran, décrire le contrôle manuel à
 faire sur l'appareil.
@@ -486,6 +507,9 @@ commité sans avoir lu `git status`.
 - Les modifications non committées **suivent** un `git switch` : avant de
   changer de branche, surtout pour comparer deux états (`npm audit`, tests),
   committer ou mettre de côté (`git stash`), et le signaler au développeur.
+- Avant une commande qui compare `node_modules` au verrou (`npm update`,
+  `npm audit fix --dry-run`), fusionner le lot précédent et partir de `main` à
+  jour.
 - Réécriture d'historique (`--amend`, `reset --soft`) seulement tant que rien
   n'est poussé ; ensuite, un nouveau commit.
 - Remote unique : `origin` = GitHub (dépôt privé `sinedolo/tvd-app-prototype`).
