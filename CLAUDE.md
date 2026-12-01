@@ -111,8 +111,8 @@ signaler l'écart plutôt que de choisir.
 - **Palette unique** : même apparence quel que soit le thème du téléphone. Thème
   de navigation clair et barre d'état `dark` (`expo-status-bar`) forcés en
   JavaScript dans `src/app/_layout.tsx` ; aucun `useColorScheme`.
-  `userInterfaceStyle` (`automatic` dans `app.json`) : à traiter au lot du build
-  preview (configuration native, donc build).
+  `userInterfaceStyle: "light"` dans `app.json`, avec `expo-system-ui` (lot 12 ;
+  configuration native, donc effet à partir du build suivant).
 - **Police système** : aucune police chargée, aucune `fontFamily`.
 - **Répartition sur la hauteur** : `contentContainerStyle={screenStyles.page}`
   (`flexGrow: 1`, `justifyContent: 'space-between'`, `gap`) sur le `ScrollView`
@@ -210,12 +210,14 @@ Fermer l'application (Expo Go ou development build) avant
   soi-même.
 - `eas build` pose des questions (keystore, installation) : il est lancé par le
   développeur, jamais par Claude Code.
-- L'archive envoyée à EAS inclut les fichiers non committés, sauf ceux que
-  `.gitignore` exclut (documentation EAS « Project upload », consultée le
-  20.11.2026 ; vrai tant que `cli.requireCommit` n'est pas activé dans
-  `eas.json`). Donc : committer et vérifier un `git status` propre avant
-  `eas build`, pour que le build corresponde à un commit connu. La branche n'est
-  fusionnée qu'une fois le build validé sur les appareils.
+- `cli.requireCommit: true` (`eas.json`) : `eas build` et `eas update` exigent un
+  arbre Git propre. S'il reste des modifications non committées, EAS CLI propose
+  de les committer, et s'arrête en mode non interactif ; l'archive d'un build est
+  un clone superficiel du dernier commit. Un `.easignore` s'appliquerait encore
+  (documentation EAS « eas.json » et « Project upload », consultée le
+  01.12.2026). Donc : committer et vérifier un `git status` propre avant
+  `eas build`, sans laisser EAS CLI committer. La branche n'est fusionnée qu'une
+  fois le build validé sur les appareils.
 - EAS CLI ne peut pas installer un build sur l'émulateur depuis WSL (pas de
   programme `emulator`) : l'APK s'installe côté Windows, par le développeur. Ne
   proposer ni `eas build:run`, ni un enrobage `emulator`, ni aucun outil Android
@@ -512,8 +514,8 @@ commité sans avoir lu `git status`.
   jour.
 - Réécriture d'historique (`--amend`, `reset --soft`) seulement tant que rien
   n'est poussé ; ensuite, un nouveau commit.
-- Remote unique : `origin` = GitHub (dépôt privé `sinedolo/tvd-app-prototype`).
-  Pas de miroir sur le NAS.
+- Remote unique : `origin` = GitHub (`sinedolo/tvd-app-prototype`, dépôt public
+  depuis le 01.12.2026). Pas de miroir sur le NAS.
 
 ### Messages de commit : Conventional Commits 1.0.0
 
