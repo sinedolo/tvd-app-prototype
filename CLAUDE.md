@@ -58,13 +58,17 @@ signaler l'écart plutôt que de choisir.
   YouTube : la WebView simple a été retirée le 20.11.2026.
   `react-native-webview` reste installé (dépendance directe du projet).
 - `expo-dev-client` est installé : le profil `development` d'EAS produit un
-  development build (APK). Un development build ne contient que les modules
-  natifs installés **avant** sa construction. Celui installé sur le Pixel est
-  celui du 30.11.2026 (commit `0514334`, empreinte EAS `7dd2e59`), qui remplace
-  celui du 20.11.2026 ; il contient notamment `expo-modules-core` 58.2.0,
-  `@expo/ui` 58.0.30, `expo-video` 58.0.14, `expo-audio` 58.0.12 et
-  `react-native-webview` 14.0.1. Un paquet natif ajouté après la construction du
+  development build (APK). Un build ne contient que les modules natifs installés
+  **avant** sa construction : un paquet natif ajouté après la construction du
   build installé exige un nouveau build.
+- Build installé sur le Pixel : le **build preview** du 01.12.2026 (commit
+  `bc79194`, profil `preview`, APK autonome, sans Metro). Il a remplacé par-dessus
+  (même identifiant Android, même keystore) le development build du 30.11.2026
+  (commit `0514334`, empreinte EAS `7dd2e59`), qui contient notamment
+  `expo-modules-core` 58.2.0, `@expo/ui` 58.0.30, `expo-video` 58.0.14,
+  `expo-audio` 58.0.12 et `react-native-webview` 14.0.1. Pour reprendre le
+  développement avec Metro, réinstaller l'APK d'un development build : celui du
+  30.11.2026 tant que son artefact EAS est disponible, sinon en relancer un.
 - Node : version fixée par `.nvmrc` (26), gestionnaire de paquets npm.
 - EAS (Expo Application Services) pour les builds dans le cloud.
 
@@ -175,10 +179,13 @@ commande s'exécute** : WSL, Windows, téléphone ou cloud.
 
 ### Relier un appareil à Metro
 
-| Appareil                                                    | Chemin par défaut         | Repli                                                                                     |
-| ----------------------------------------------------------- | ------------------------- | ----------------------------------------------------------------------------------------- |
-| Émulateur (lancé depuis Android Studio avant la touche `a`) | `npx expo start`          | `adb reverse tcp:8081 tcp:8081` puis `npx expo start --localhost`                         |
-| Pixel 6 Pro                                                 | `npx expo start` en Wi-Fi | USB : `adb -s 23021FDEE003DX reverse tcp:8081 tcp:8081` puis `npx expo start --localhost` |
+| Appareil                                                    | Chemin par défaut         | Repli                                                                              |
+| ----------------------------------------------------------- | ------------------------- | ---------------------------------------------------------------------------------- |
+| Émulateur (lancé depuis Android Studio avant la touche `a`) | `npx expo start`          | `adb reverse tcp:8081 tcp:8081` puis `npx expo start --localhost`                  |
+| Pixel 6 Pro                                                 | `npx expo start` en Wi-Fi | USB : `adb -s <série> reverse tcp:8081 tcp:8081` puis `npx expo start --localhost` |
+
+`<série>` désigne le numéro de série du Pixel 6 Pro, donné par `adb devices`.
+Le dépôt est public : ne pas l'y écrire.
 
 `npx expo start` démarre en mode development build ; la touche `s` bascule vers
 Expo Go. Si un appareil ne reçoit plus les modifications (par exemple après une
@@ -228,13 +235,14 @@ Fermer l'application (Expo Go ou development build) avant
   `npx eas-cli@latest` comme le suggère `AGENTS.md`.
 - **Development build au quotidien.** Metro se lance par
   `npx expo start --dev-client` ; on ouvre l'application installée sur le Pixel
-  (pas Expo Go). Une modification JavaScript arrive par Metro, sans nouveau
-  build. Une modification de plugin, de paquet natif ou de la configuration
-  native d'`app.json` exige un nouveau build. Quota gratuit de 15 builds Android
-  par mois (vérifié le 10.11.2026, feuille de route) : compter chaque build
-  lancé, et signaler tout build comme consommant le quota. Avant un build,
-  `npx expo config --type introspect --json` montre permissions et services sans
-  rien écrire.
+  (pas Expo Go). Si le build preview est installé, réinstaller d'abord un
+  development build (« Stack »). Une modification JavaScript arrive par Metro,
+  sans nouveau build. Une modification de plugin, de paquet natif ou de la
+  configuration native d'`app.json` exige un nouveau build. Quota gratuit de 15
+  builds Android par mois (vérifié le 10.11.2026, feuille de route) : compter
+  chaque build lancé, et signaler tout build comme consommant le quota. Avant un
+  build, `npx expo config --type introspect --json` montre permissions et
+  services sans rien écrire.
 - Variables d'environnement des builds : elles passent par EAS (`eas env`), pas
   par des fichiers `.env*`, ignorés par Git et donc absents des builds dans le
   cloud. Aucune valeur sensible dans une variable préfixée `EXPO_PUBLIC_` : sa
@@ -256,6 +264,50 @@ Fermer l'application (Expo Go ou development build) avant
   utilisent le même compte Expo (`npx expo whoami` côté poste, dans WSL) ; pour
   le prototype, c'est le compte `sinedolo`. Ne jamais proposer de créer un autre
   compte.
+
+### Build preview et distribution
+
+- Profil `preview` : distribution interne, APK (`android.buildType: "apk"`),
+  mêmes identifiants Android que le development build (keystore chez EAS).
+- Distribution d'un APK de démonstration : une GitHub Release sur un tag annoté
+  `v<versionName>-preview.N`, posé sur le commit qu'EAS a construit (pas sur le
+  commit de fusion).
+  - Fichier joint : `tvd-prototype-preview-N.apk`.
+  - Case « pre-release » non cochée.
+  - Lien donné aux testeurs :
+    <https://github.com/sinedolo/tvd-app-prototype/releases/latest>.
+  - La description de la release contient la fiche d'installation.
+- Ne jamais committer d'APK dans Git.
+- L'artefact d'un build EAS expire (14 jours, constatés sur la page du build
+  preview) : garder l'APK de la release.
+
+### Permissions et manifeste
+
+Relevés sur le manifeste fusionné du build preview du 01.12.2026.
+
+- Présentes : `INTERNET`, `FOREGROUND_SERVICE`,
+  `FOREGROUND_SERVICE_MEDIA_PLAYBACK`, `MODIFY_AUDIO_SETTINGS`, `VIBRATE`,
+  `ACCESS_NETWORK_STATE`, `WAKE_LOCK`, `READ_EXTERNAL_STORAGE` et
+  `WRITE_EXTERNAL_STORAGE` (`maxSdkVersion` 32), `SYSTEM_ALERT_WINDOW`.
+- Absentes : `RECORD_AUDIO`, `POST_NOTIFICATIONS`, permission « appareils à
+  proximité ».
+- `minSdkVersion` 24 (Android 7.0), `targetSdkVersion` 36.
+- `SYSTEM_ALERT_WINDOW` et les permissions de stockage subsistent dans un build
+  preview : elles ne viennent pas seulement du client de développement. Pour la
+  vraie application, les retirer par `android.blockedPermissions`, seul moyen de
+  retirer une permission ajoutée par un paquet (docs.expo.dev, guide
+  « Permissions », consulté le 01.12.2026). Ne pas le faire dans le prototype.
+
+### Limites connues du build preview
+
+- `configChanges` de l'activité ne contient ni `density` ni `fontScale` : un
+  changement de taille d'affichage ou de police recrée l'activité (lecteurs
+  recréés, lecture interrompue). Même comportement que le development build.
+  Consigne aux testeurs : ne pas changer ces réglages pendant une lecture.
+  Piste, seulement si un vrai problème apparaît : déclarer `density` et
+  `fontScale` dans `configChanges` (modification native, effet non vérifié).
+- L'écran de démarrage (splash) et l'icône adaptative ne se jugent que sur le
+  build preview : ils sont invisibles dans Expo Go et en development build.
 
 ## YouTube
 
@@ -457,8 +509,8 @@ Hors réseau : en mode avion, un appareil relié en Wi-Fi n'envoie plus ses
 « Relier un appareil à Metro »).
 
 Diagnostic des notifications : Pixel relié en USB, dans WSL,
-`adb -s 23021FDEE003DX shell dumpsys notification` (sans `--noredact`) et
-`adb -s 23021FDEE003DX shell dumpsys media_session`. Filtrer les sorties sur
+`adb -s <série> shell dumpsys notification` (sans `--noredact`) et
+`adb -s <série> shell dumpsys media_session`. Filtrer les sorties sur
 `io.github.sinedolo.tvdappprototype` **avant tout affichage** et ne garder que
 les identifiants, canaux et états : jamais la sortie complète, qui contient les
 notifications personnelles du développeur. Les drapeaux (`flags=`) ne figurent
